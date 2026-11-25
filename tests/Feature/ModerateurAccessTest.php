@@ -8,6 +8,7 @@ use App\Models\Projet;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -117,6 +118,26 @@ class ModerateurAccessTest extends TestCase
         $user->assignRole('contributeur');
 
         $this->actingAs($user)->get('/admin')->assertForbidden();
+    }
+
+    public function test_journaux_admin_affiche_les_heures_en_heure_de_paris(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $log = AuditLog::create([
+            'action' => 'verification',
+            'apres' => json_encode(['projet_id' => $this->projetId, 'etat' => 'confirme_termine']),
+            'par_admin' => 'test',
+        ]);
+        $log->created_at = Carbon::parse('2026-12-01 10:00:00'); // stocké en UTC
+        $log->save();
+
+        // 10:00 UTC en décembre → 11:00 heure de Paris (UTC+1).
+        $this->actingAs($admin)->get('/admin/journaux')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('journalVerifications.data.0.date', '2026-12-01 11:00:00'));
     }
 
     public function test_moderateur_peut_valider_une_contribution(): void

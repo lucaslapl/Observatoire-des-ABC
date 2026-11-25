@@ -8,6 +8,7 @@ use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Services\DoublonSuspectService;
 use App\Services\ProjectMergeService;
+use App\Support\LocalTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -134,7 +135,7 @@ class ProjetController extends Controller
                     'projet_id' => $e->projet_id,
                     'motif' => $e->motif,
                     'par_admin' => $e->par_admin,
-                    'cree_le' => $e->created_at?->toDateTimeString(),
+                    'cree_le' => LocalTime::heure($e->created_at),
                     'existe' => Projet::whereKey($e->projet_id)->exists(),
                 ];
             });
@@ -172,7 +173,7 @@ class ProjetController extends Controller
             ->orderByDesc('created_at')
             ->get();
         $exclusions = ProjectExclusion::query()->orderByDesc('created_at')->get();
-        $now = now()->format('Y-m-d H:i:s');
+        $now = LocalTime::heure(now());
 
         $stream = function () use ($logs, $exclusions, $now) {
             $out = fopen('php://output', 'w');
@@ -184,7 +185,7 @@ class ProjetController extends Controller
                 $avant = json_decode($log->avant ?? 'null', true) ?: [];
                 $apres = json_decode($log->apres ?? 'null', true) ?: [];
                 fputcsv($out, [
-                    $log->created_at?->toDateTimeString(),
+                    LocalTime::heure($log->created_at),
                     $log->action,
                     $apres['projet_id'] ?? $avant['projet_id'] ?? $avant['doublon']['id'] ?? $log->contribution_id ?? '',
                     $apres['nom'] ?? $avant['nom'] ?? $avant['doublon']['nom'] ?? '',
@@ -196,7 +197,7 @@ class ProjetController extends Controller
             fputcsv($out, ['date', 'projet_id', 'motif', 'par_admin'], ';');
             foreach ($exclusions as $e) {
                 fputcsv($out, [
-                    $e->created_at?->toDateTimeString(),
+                    LocalTime::heure($e->created_at),
                     $e->projet_id,
                     $e->motif ?? '',
                     $e->par_admin ?? '',

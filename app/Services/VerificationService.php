@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Commune;
+use App\Support\LocalTime;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -113,7 +114,7 @@ class VerificationService
                 'note' => $p->note,
                 'note_auto' => $p->note_auto,
                 'lien' => $p->lien,
-                'verifie_le' => $p->verifie_le,
+                'verifie_le' => LocalTime::heure($p->verifie_le),
                 'verifie_par' => $p->verifie_par,
             ];
         })->values();

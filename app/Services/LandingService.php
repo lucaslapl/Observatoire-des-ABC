@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Actualite;
 use App\Models\Commune;
 use App\Models\Projet;
+use App\Support\LocalTime;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -113,7 +114,7 @@ class LandingService
                 'label' => $this->verdictLabel($projet->verification->etat),
                 'note' => $projet->verification->note,
                 'lien' => $projet->verification->lien,
-                'verifieLe' => $projet->verification->verifie_le?->toDateTimeString(),
+                'verifieLe' => LocalTime::heure($projet->verification->verifie_le),
             ]
             : null;
 

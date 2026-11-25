@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
+use App\Support\LocalTime;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -246,7 +247,7 @@ class ChangelogService
         $nom ??= $apres['nom'] ?? $avant['nom'] ?? $apres['canonique']['nom'] ?? null;
 
         return [
-            'date' => $row->created_at?->toDateTimeString(),
+            'date' => LocalTime::heure($row->created_at),
             'label' => $this->label($row->action, $apres, $contribution?->type),
             'detail' => $this->detail($row->action, $apres),
             'auteur' => $this->auteur($row, $contribution, $anonymiser),

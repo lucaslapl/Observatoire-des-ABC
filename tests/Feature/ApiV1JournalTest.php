@@ -62,6 +62,10 @@ class ApiV1JournalTest extends TestCase
         $this->assertSame('abc-journal', $data[0]['projet_id']);
         $this->assertSame('Vannes', $data[0]['commune']);
         $this->assertSame('Etalab-2.0', $response->json('meta.licence'));
+
+        // Dates en heure de Paris : 10:00 UTC en janvier → 11:00 (UTC+1).
+        $this->assertSame('2026-01-03 11:00:00', $data[0]['date']);
+        $this->assertSame('2026-01-01 11:00:00', $data[2]['date']);
     }
 
     public function test_les_auteurs_sont_anonymises_credit_collectif(): void

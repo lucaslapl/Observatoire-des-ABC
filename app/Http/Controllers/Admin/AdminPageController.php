@@ -11,6 +11,7 @@ use App\Models\Projet;
 use App\Models\User;
 use App\Services\MarkdownService;
 use App\Services\StatsService;
+use App\Support\LocalTime;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -79,7 +80,14 @@ class AdminPageController extends Controller
             $query->whereIn('contributions.statut', ['refusee', 'annulee', 'retiree']);
         }
 
-        $contributions = $query->paginate(self::PER_PAGE)->withQueryString();
+        $contributions = $query->paginate(self::PER_PAGE)->withQueryString()
+            ->through(function (Contribution $c) {
+                $row = $c->toArray();
+                $row['created_at'] = LocalTime::heure($c->created_at);
+                $row['traite_le'] = LocalTime::heure($c->traite_le);
+
+                return $row;
+            });
 
         // Compteurs par onglet, en une seule requête agrégée (toBase :
         // colonnes calculées, pas des attributs du modèle Contribution).
@@ -121,7 +129,7 @@ class AdminPageController extends Controller
                 $apres = json_decode($log->apres ?? 'null', true) ?: [];
 
                 return [
-                    'date' => $log->created_at?->toDateTimeString(),
+                    'date' => LocalTime::heure($log->created_at),
                     'projet_id' => $apres['projet_id'] ?? $avant['projet_id'] ?? '',
                     'nom' => $apres['nom'] ?? '',
                     'etat_avant' => $avant['etat'] ?? null,
@@ -143,7 +151,7 @@ class AdminPageController extends Controller
                 $apres = json_decode($log->apres ?? 'null', true) ?: [];
 
                 return [
-                    'date' => $log->created_at?->toDateTimeString(),
+                    'date' => LocalTime::heure($log->created_at),
                     'doublon_id' => $avant['doublon']['id'] ?? '',
                     'doublon' => $avant['doublon']['nom'] ?? '',
                     'canonique_id' => $apres['canonique']['id'] ?? '',
@@ -174,7 +182,7 @@ class AdminPageController extends Controller
                 // …et extrait nettoyé pour la liste.
                 'extrait' => $this->markdown->toText($a->contenu, 80),
                 'statut' => $a->statut,
-                'date_publication' => $a->date_publication?->toISOString(),
+                'date_publication' => $a->date_publication?->toDateString(),
             ]);
 
         return Inertia::render('Admin/Actualites', $this->baseProps() + [
@@ -193,7 +201,7 @@ class AdminPageController extends Controller
                 'nom' => Projet::whereKey($e->projet_id)->value('nom'),
                 'motif' => $e->motif,
                 'par_admin' => $e->par_admin,
-                'cree_le' => $e->created_at?->toDateTimeString(),
+                'cree_le' => LocalTime::heure($e->created_at),
             ]);
 
         return Inertia::render('Admin/Exclusions', $this->baseProps() + [
@@ -225,7 +233,7 @@ class AdminPageController extends Controller
                 'roles' => $u->getRoleNames()->values()->all(),
                 'email_verifie' => $u->hasVerifiedEmail(),
                 'nb_contributions' => $u->contributions_count,
-                'cree_le' => $u->created_at?->toDateTimeString(),
+                'cree_le' => LocalTime::heure($u->created_at),
             ]);
 
         return Inertia::render('Admin/Comptes', $this->baseProps() + [

@@ -82,6 +82,8 @@ class HomeChangelogTest extends TestCase
                 ->where('journal.items.0.projet_nom', $projet->nom)
                 ->where('journal.items.0.commune', 'Vannes')
                 ->where('journal.items.0.auteur', 'test')
+                // 10:00 UTC en décembre → 11:00 heure de Paris (UTC+1).
+                ->where('journal.items.0.date', '2026-12-07 11:00:00')
         );
 
         $this->get('/?journal_page=2')->assertOk()->assertInertia(

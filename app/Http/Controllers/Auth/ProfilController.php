@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Support\LocalTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,7 +31,7 @@ class ProfilController extends Controller
                 'type' => $c->type,
                 'commentaire' => $c->commentaire,
                 'statut' => $c->statut,
-                'date' => $c->created_at->toIso8601String(),
+                'date' => LocalTime::heure($c->created_at),
             ]);
 
         return Inertia::render('Profil', [
