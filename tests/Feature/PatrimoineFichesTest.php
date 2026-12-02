@@ -76,9 +76,9 @@ class PatrimoineFichesTest extends TestCase
         ]);
         DB::table('inpn_natura_especes')->insert([
             // A### = oiseau (directive Oiseaux, annexe I)
-            ['sitecode' => 'FR8212001', 'code_n2000' => 'A140', 'nom_scientifique' => 'Pluvier argenteus', 'nom_vernaculaire' => 'Pluvier doré', 'annexe_1' => true, 'annexe_ii' => false, 'prioritaire' => false],
+            ['sitecode' => 'FR8212001', 'code_n2000' => 'A140', 'cd_ref' => 455445, 'nom_scientifique' => 'Pluvier argenteus', 'nom_vernaculaire' => 'Pluvier doré', 'annexe_1' => true, 'annexe_ii' => false, 'prioritaire' => false],
             // code numérique = espèce Habitats (annexe II, prioritaire)
-            ['sitecode' => 'FR8212001', 'code_n2000' => '1355', 'nom_scientifique' => 'Lutra lutra', 'nom_vernaculaire' => "Loutre d'Europe", 'annexe_1' => false, 'annexe_ii' => true, 'prioritaire' => true],
+            ['sitecode' => 'FR8212001', 'code_n2000' => '1355', 'cd_ref' => 60648, 'nom_scientifique' => 'Lutra lutra', 'nom_vernaculaire' => "Loutre d'Europe", 'annexe_1' => false, 'annexe_ii' => true, 'prioritaire' => true],
         ]);
         DB::table('inpn_natura_docob')->insert([
             ['sitecode' => 'FR8212001', 'titre' => 'DOCOB 2012', 'lien' => 'http://natura2000.mnhn.fr/uploads/doc/PRODBIOTOP/1382_DOCOB.pdf'],
@@ -117,6 +117,13 @@ class PatrimoineFichesTest extends TestCase
                 ->where('znieff.groupes_especes.0.n', 2)
                 // <i>Espèce déterminante A</i> -> texte pur, sans balise
                 ->where('znieff.groupes_especes.0.noms.0', 'Espèce déterminante A')
+                // `especes` : même contenu enrichi du cd_ref TAXREF, pour
+                // lier chaque nom à sa fiche INPN (inpn.mnhn.fr/espece/cd_nom/)
+                ->has('znieff.groupes_especes.0.especes', 2)
+                ->where('znieff.groupes_especes.0.especes.0.nom', 'Espèce déterminante A')
+                ->where('znieff.groupes_especes.0.especes.0.cd_ref', 1)
+                ->where('znieff.groupes_especes.0.especes.1.nom', 'Espèce déterminante B')
+                ->where('znieff.groupes_especes.0.especes.1.cd_ref', 2)
                 // Chapeau factuel généré : type, surface, périmètre ABC,
                 // département et espèces déterminantes (anti thin content).
                 ->where(
@@ -140,6 +147,29 @@ class PatrimoineFichesTest extends TestCase
     public function test_fiche_znieff_inconnue_absente(): void
     {
         $this->get('/patrimoine/znieff/999999999')->assertNotFound();
+    }
+
+    public function test_sans_cd_ref_pas_de_lien_inpn(): void
+    {
+        // Taxon non résolu dans TAXREF : cd_ref = 0 (ZNIEFF, colonne non
+        // nullable) ou null (Natura). Le payload expose alors cd_ref à
+        // null — le front affiche le nom en texte simple, sans lien.
+        DB::table('inpn_znieff_especes')->insert([
+            ['znieff_id' => 100, 'cd_ref' => 0, 'nom_cite' => 'Taxon non résolu', 'determinante' => true, 'confidentielle' => false],
+        ]);
+        DB::table('inpn_natura_especes')->insert([
+            ['sitecode' => 'FR8212001', 'code_n2000' => 'A999', 'cd_ref' => null, 'nom_scientifique' => 'Taxon sans cd_ref', 'annexe_1' => false, 'annexe_ii' => false, 'prioritaire' => false],
+        ]);
+
+        $znieff = $this->getJson('/api/v1/patrimoine/znieff/240009732')->json('data.groupes_especes.0.especes');
+        $sansCdr = array_values(array_filter($znieff, fn ($e) => $e['nom'] === 'Taxon non résolu'));
+        $this->assertCount(1, $sansCdr);
+        $this->assertNull($sansCdr[0]['cd_ref']);
+
+        $natura = $this->getJson('/api/v1/patrimoine/natura/FR8212001')->json('data.especes');
+        $sansCdr = array_values(array_filter($natura, fn ($e) => $e['nom_scientifique'] === 'Taxon sans cd_ref'));
+        $this->assertCount(1, $sansCdr);
+        $this->assertNull($sansCdr[0]['cd_ref']);
     }
 
     public function test_chapeau_unique_par_fiche(): void
@@ -223,9 +253,11 @@ class PatrimoineFichesTest extends TestCase
                 ->where('site.habitats.0.evaluation_globale', 'C')
                 ->has('site.especes', 2)
                 ->where('site.especes.0.nom_scientifique', 'Lutra lutra')
+                ->where('site.especes.0.cd_ref', 60648)
                 ->where('site.especes.0.annexe_ii', true)
                 ->where('site.especes.0.prioritaire', true)
                 ->where('site.especes.1.nom_scientifique', 'Pluvier argenteus')
+                ->where('site.especes.1.cd_ref', 455445)
                 ->where('site.especes.1.annexe_1', true)
                 ->where('site.especes.1.annexe_ii', false)
                 ->where('site.docob.0.titre', 'DOCOB 2012')

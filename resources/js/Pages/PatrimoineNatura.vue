@@ -37,6 +37,11 @@ const evalLabel = (l) => ({ A: 'excellente', B: 'bonne', C: 'significative', D: 
 
 const pageTitle = computed(() => `Site Natura 2000 ${s.value.nom || s.value.sitecode} (${s.value.sitecode})`);
 
+/* Fiches INPN : espèce par cd_nom (cd_ref = taxon de référence, donc
+   nom valide), habitat par code EUR de l'annexe I (cd_ue, ex. 2110). */
+const lienEspeceInpn = (cdRef) => (cdRef ? `https://inpn.mnhn.fr/espece/cd_nom/${cdRef}` : null);
+const lienHabitatInpn = (cdUe) => (cdUe ? `https://inpn.mnhn.fr/habitat/cd_hab/${cdUe}` : null);
+
 /* Coupe une description au dernier mot complet sous la limite, avec
    ellipse (les meta descriptions sont tronquées vers ~155 caractères). */
 const tronque = (t, max = 155) =>
@@ -125,6 +130,7 @@ const jsonLd = computed(() => [
                 <h2 class="h6">Habitats d'intérêt communautaire</h2>
                 <p class="small text-muted">
                     Habitats de l'annexe I de la directive Habitats recensés sur le site (formulaire standard de données).
+                    Chaque habitat renvoie à sa fiche sur le site de l'INPN.
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm table-striped align-middle small">
@@ -140,9 +146,19 @@ const jsonLd = computed(() => [
                         <tbody>
                             <tr v-for="h in s.habitats" :key="h.cd_ue + (h.cd_hab || '')">
                                 <td class="habitat-nom">
-                                    <span class="badge text-bg-light">{{ h.cd_ue }}</span>
+                                    <a
+                                        v-if="lienHabitatInpn(h.cd_ue)"
+                                        class="text-decoration-none"
+                                        :href="lienHabitatInpn(h.cd_ue)"
+                                        target="_blank"
+                                        rel="noopener"
+                                        title="Fiche de l'habitat sur l'INPN (nouvel onglet)"
+                                    ><span class="badge text-bg-light">{{ h.cd_ue }}</span><span v-if="h.nom"> {{ h.nom }}</span></a>
+                                    <template v-else>
+                                        <span class="badge text-bg-light">{{ h.cd_ue }}</span>
+                                        <span v-if="h.nom"> {{ h.nom }}</span>
+                                    </template>
                                     <span v-if="h.prioritaire" class="badge text-bg-warning" title="Habitat prioritaire (directive Habitats)">prioritaire</span>
-                                    <span v-if="h.nom"> {{ h.nom }}</span>
                                 </td>
                                 <td class="text-muted">{{ h.cd_hab || '—' }}</td>
                                 <td>
@@ -178,6 +194,7 @@ const jsonLd = computed(() => [
                 <p class="small text-muted">
                     Espèces recensées sur le site : oiseaux (directive « Oiseaux », annexe I) et autres
                     espèces (directive « Habitats », annexe II, éventuellement prioritaires).
+                    Chaque nom scientifique renvoie à la fiche de l'espèce sur le site de l'INPN.
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm table-striped align-middle small">
@@ -187,7 +204,10 @@ const jsonLd = computed(() => [
                         <tbody>
                             <tr v-for="(e, i) in s.especes" :key="i">
                                 <td>
-                                    <em>{{ e.nom_scientifique || '—' }}</em>
+                                    <em>
+                                        <a v-if="lienEspeceInpn(e.cd_ref)" class="text-decoration-none" :href="lienEspeceInpn(e.cd_ref)" target="_blank" rel="noopener" title="Fiche de l'espèce sur l'INPN (nouvel onglet)">{{ e.nom_scientifique || '—' }}</a>
+                                        <template v-else>{{ e.nom_scientifique || '—' }}</template>
+                                    </em>
                                     <span v-if="presenceLabel(e.presences)" class="text-muted small"> ({{ presenceLabel(e.presences) }})</span>
                                 </td>
                                 <td>{{ e.nom_vernaculaire || '—' }}</td>

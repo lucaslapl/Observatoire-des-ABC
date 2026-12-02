@@ -67,7 +67,7 @@ class ApiV1PatrimoineTest extends TestCase
             ['sitecode' => 'FR8212001', 'cd_ue' => '2120'],
         ]);
         DB::table('inpn_natura_especes')->insert([
-            'sitecode' => 'FR8212001', 'code_n2000' => 'A140', 'nom_scientifique' => 'Pluvier argenteus',
+            'sitecode' => 'FR8212001', 'code_n2000' => 'A140', 'cd_ref' => 455445, 'nom_scientifique' => 'Pluvier argenteus',
         ]);
 
         DB::table('inpn_aires_protegees')->insert([
@@ -175,6 +175,12 @@ class ApiV1PatrimoineTest extends TestCase
         $this->assertSame(2, $groupes[0]['n']); // hors confidentielles et non déterminantes
         $this->assertStringNotContainsString('Confidentielle', $response->getContent());
 
+        // `noms` inchangé (contrat existant) ; `especes` additionnel porte
+        // le cd_ref TAXREF pour lier à la fiche INPN de chaque espèce.
+        $this->assertSame('Espèce A', $groupes[0]['noms'][0]);
+        $this->assertSame(['nom' => 'Espèce A', 'cd_ref' => 1], $groupes[0]['especes'][0]);
+        $this->assertSame(['nom' => 'Espèce B', 'cd_ref' => 2], $groupes[0]['especes'][1]);
+
         $this->assertSame('extraction ZNIEFF INPN 2025', $response->json('data.versions.znieff'));
         $this->assertArrayHasKey('attribution', $response->json('data'));
     }
@@ -228,6 +234,8 @@ class ApiV1PatrimoineTest extends TestCase
         $this->assertSame("DUNES DE L'AUTHIE", $response->json('data.nom'));
         $this->assertSame(2, count($response->json('data.habitats')));
         $this->assertSame(1, count($response->json('data.especes')));
+        // cd_ref TAXREF additionnel : lien vers la fiche INPN de l'espèce.
+        $this->assertSame(455445, $response->json('data.especes.0.cd_ref'));
         $this->assertSame(self::CODE, $response->json('data.communes.0.code'));
         $this->assertSame('Base Natura 2000 — décembre 2024', $response->json('data.versions.natura'));
         $this->assertArrayHasKey('attribution', $response->json('data'));

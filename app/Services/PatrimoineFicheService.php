@@ -111,7 +111,7 @@ class PatrimoineFicheService
      * content » par les moteurs de recherche.
      *
      * @param  array<int, array{code: string, libelle: string}>  $communesAbc
-     * @param  array<int, array{groupe: string, noms: array<int, string>, n: int}>  $groupes
+     * @param  array<int, array{groupe: string, noms: array<int, string>, especes: array<int, array{nom: string, cd_ref: int|null}>, n: int}>  $groupes
      */
     private function chapeauZnieff(object $zone, array $communesAbc, int $nbCommunesTotal, array $groupes): string
     {
@@ -305,17 +305,23 @@ class PatrimoineFicheService
             ->pluck('libelle_geographique', 'code_geographique');
 
         // Espèces déterminantes non confidentielles, groupées par taxon.
-        $groupes = [];
+        // `cd_ref` (TAXREF) permet au front et à l'API de lier chaque
+        // espèce à sa fiche INPN (inpn.mnhn.fr/espece/cd_nom/{cd_ref}) ;
+        // 0 = taxon non résolu dans le référentiel : pas de lien.
+        $especesParGroupe = [];
         foreach (DB::table('inpn_znieff_especes')
             ->where('znieff_id', $zone->id)
             ->where('determinante', true)
             ->where('confidentielle', false)
             ->orderBy('groupe_taxo')
             ->orderBy('nom_cite')
-            ->get(['groupe_taxo', 'nom_cite']) as $e) {
+            ->get(['groupe_taxo', 'nom_cite', 'cd_ref']) as $e) {
             // Noms cités : le référentiel INPN contient de l'italique HTML
             // (<i>Otus scops</i>). En liste jointe, on affiche du texte pur.
-            $groupes[$e->groupe_taxo ?: 'Autres'][] = trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $e->nom_cite)));
+            $especesParGroupe[$e->groupe_taxo ?: 'Autres'][] = [
+                'nom' => trim((string) preg_replace('/\s+/u', ' ', strip_tags((string) $e->nom_cite))),
+                'cd_ref' => (int) $e->cd_ref > 0 ? (int) $e->cd_ref : null,
+            ];
         }
 
         $parent = null;
@@ -348,9 +354,16 @@ class PatrimoineFicheService
         $nbCommunesTotal = $communes->count();
 
         $groupesPayload = array_map(
-            fn (string $g, array $noms) => ['groupe' => $g, 'noms' => $noms, 'n' => count($noms)],
-            array_keys($groupes),
-            array_values($groupes)
+            fn (string $g, array $especes) => [
+                'groupe' => $g,
+                // `noms` conservé tel quel (contrat API v1) ; `especes`
+                // porte le même contenu enrichi du cd_ref pour le lien INPN.
+                'noms' => array_column($especes, 'nom'),
+                'especes' => $especes,
+                'n' => count($especes),
+            ],
+            array_keys($especesParGroupe),
+            array_values($especesParGroupe)
         );
 
         return [
@@ -454,7 +467,7 @@ class PatrimoineFicheService
         $especes = DB::table('inpn_natura_especes')
             ->where('sitecode', $sitecode)
             ->orderBy('nom_scientifique')
-            ->get(['code_n2000', 'nom_scientifique', 'nom_vernaculaire', 'annexe_ii', 'annexe_1', 'prioritaire', 'presences'])
+            ->get(['code_n2000', 'nom_scientifique', 'nom_vernaculaire', 'annexe_ii', 'annexe_1', 'prioritaire', 'presences', 'cd_ref'])
             ->map(fn ($e) => [
                 'code_n2000' => (string) $e->code_n2000,
                 'nom_scientifique' => $e->nom_scientifique !== null ? (string) $e->nom_scientifique : null,
@@ -463,6 +476,8 @@ class PatrimoineFicheService
                 'annexe_1' => (bool) $e->annexe_1,
                 'prioritaire' => (bool) $e->prioritaire,
                 'presences' => $e->presences !== null ? (string) $e->presences : null,
+                // Lien vers la fiche INPN de l'espèce (0/null : pas de lien).
+                'cd_ref' => (int) $e->cd_ref > 0 ? (int) $e->cd_ref : null,
             ])
             ->all();
 

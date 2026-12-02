@@ -19,6 +19,10 @@ const crumbs = [
 
 const fmtNb = (v, decimales = 0) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: decimales });
 
+/* Fiche du taxon de référence sur l'INPN (le site INPN indexe ses
+   fiches par cd_nom ; cd_ref = taxon de référence, donc nom valide). */
+const lienEspeceInpn = (cdRef) => (cdRef ? `https://inpn.mnhn.fr/espece/cd_nom/${cdRef}` : null);
+
 /* Coupe une description au dernier mot complet sous la limite, avec
    ellipse (les meta descriptions sont tronquées vers ~155 caractères). */
 const tronque = (t, max = 155) =>
@@ -116,7 +120,7 @@ const jsonLd = computed(() => [
                 <h2 class="h6">Espèces déterminantes citées</h2>
                 <p class="small text-muted">
                     Espèces ayant justifié l'inscription de la zone à l'inventaire ZNIEFF (hors espèces
-                    confidentielles).
+                    confidentielles). Chaque nom renvoie à la fiche de l'espèce sur le site de l'INPN.
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm table-striped align-middle small">
@@ -127,8 +131,11 @@ const jsonLd = computed(() => [
                                         {{ g.groupe }} <span class="badge text-bg-success">{{ g.n }}</span>
                                     </th>
                                 </tr>
-                                <tr v-for="nom in g.noms" :key="nom">
-                                    <td class="ps-4">{{ nom }}</td>
+                                <tr v-for="(e, i) in g.especes" :key="i">
+                                    <td class="ps-4">
+                                        <a v-if="lienEspeceInpn(e.cd_ref)" class="text-decoration-none" :href="lienEspeceInpn(e.cd_ref)" target="_blank" rel="noopener" title="Fiche de l'espèce sur l'INPN (nouvel onglet)">{{ e.nom }}</a>
+                                        <template v-else>{{ e.nom }}</template>
+                                    </td>
                                 </tr>
                             </template>
                         </tbody>
