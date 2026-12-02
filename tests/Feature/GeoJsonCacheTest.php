@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Commune;
+use App\Models\Contribution;
 use App\Models\Projet;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class GeoJsonCacheTest extends TestCase
@@ -26,7 +29,7 @@ class GeoJsonCacheTest extends TestCase
         $this->assertNotEmpty($response->getEtag());
 
         $cacheControl = (string) $response->headers->get('Cache-Control');
-        $this->assertStringContainsString('max-age=3600', $cacheControl);
+        $this->assertStringContainsString('max-age=60', $cacheControl);
         $this->assertStringContainsString('public', $cacheControl);
     }
 
@@ -66,5 +69,45 @@ class GeoJsonCacheTest extends TestCase
 
         $newEtag = $this->getJson('/api/abc.geojson')->getEtag();
         $this->assertNotSame($etag, $newEtag);
+    }
+
+    public function test_geojson_etag_change_quand_un_contributeur_bascule_l_anonymat(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-02 12:00:00'));
+
+        $user = User::factory()->create(['name' => 'Lucas Test']);
+        $projet = Projet::create([
+            'id' => 'abc-anonymat',
+            'nom' => 'ABC Anonymat',
+            'statut' => 'en_cours',
+            'source' => 'contribution',
+        ]);
+        Commune::create(['projet_id' => 'abc-anonymat', 'code_geographique' => '10013', 'libelle_geographique' => 'D', 'lon' => 2.35, 'lat' => 48.85]);
+        Contribution::create([
+            'projet_id' => 'abc-anonymat',
+            'user_id' => $user->id,
+            'type' => 'nouveau_projet',
+            'statut' => 'validee',
+            'payload_json' => ['nom' => 'ABC Anonymat'],
+        ]);
+
+        $response = $this->getJson('/api/abc.geojson');
+        $etag = $response->getEtag();
+        $feature = collect($response->json('features'))->firstWhere('properties.projet_id', 'abc-anonymat');
+        $this->assertSame('Lucas Test', $feature['properties']['contributeur']);
+
+        // Le contributeur active l'anonymat depuis son profil : l'ETag doit
+        // changer (sinon le navigateur recevrait 304 et garderait le nom)
+        // et le contenu doit créditer « un contributeur anonyme ».
+        $this->travel(2)->seconds();
+        $user->update(['contributions_anonymes' => true]);
+
+        $response = $this->getJson('/api/abc.geojson', ['If-None-Match' => $etag]);
+        $response->assertStatus(200);
+        $this->assertNotSame($etag, $response->getEtag());
+        $feature = collect($response->json('features'))->firstWhere('properties.projet_id', 'abc-anonymat');
+        $this->assertSame('un contributeur anonyme', $feature['properties']['contributeur']);
+
+        Carbon::setTestNow();
     }
 }
