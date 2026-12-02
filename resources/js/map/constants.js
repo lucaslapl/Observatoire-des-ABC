@@ -63,6 +63,7 @@ export const SRC_LABEL = {
     wayback: 'Archives 2022',
     'fondsvert-p113-2024': 'Fonds vert 2024',
     'fondsvert-p113-2025': 'Fonds vert 2025',
+    contribution: 'Contribution',
 };
 
 export const SRC_FR = {
@@ -70,6 +71,7 @@ export const SRC_FR = {
     wayback: 'Registre OFB (archives 2022)',
     'fondsvert-p113-2024': 'Fonds vert 2024',
     'fondsvert-p113-2025': 'Fonds vert 2025',
+    contribution: 'Contribution',
 };
 
 export const srcLabel = (s) => SRC_LABEL[s] || s || '—';

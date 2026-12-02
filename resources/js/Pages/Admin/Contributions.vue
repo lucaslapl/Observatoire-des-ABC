@@ -17,7 +17,7 @@ const props = defineProps({
 });
 
 const ETAT_LABEL = { en_attente: 'en attente', validee: 'validée', refusee: 'refusée', annulee: 'annulée', retiree: 'retirée' };
-const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info' };
+const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC' };
 
 const tabs = [
     { key: 'en_attente', label: 'À modérer' },
@@ -37,10 +37,17 @@ const verdictLabel = (v) => (VERDICT[v] || {}).label || v;
 const errMsg = (e) => (e && e.response && e.response.data && (e.response.data.error || e.response.data.message)) || (e && e.message) || 'Erreur';
 
 const cards = computed(() =>
-    (props.contributions.data || []).map((c) => ({
-        ...c,
-        payload: payloadLines(parsePayload(c.payload_json)),
-    })),
+    (props.contributions.data || []).map((c) => {
+        const raw = parsePayload(c.payload_json);
+        return {
+            ...c,
+            // Proposition d'ABC manquant : pas de projet avant validation,
+            // le nom proposé tient lieu d'intitulé de fiche.
+            titre: c.projet_nom || (c.type === 'nouveau_projet' ? raw.nom : c.projet_id),
+            raw,
+            payload: payloadLines(raw),
+        };
+    }),
 );
 
 async function act(id, action) {
@@ -94,7 +101,7 @@ async function act(id, action) {
         <div v-for="c in cards" :key="c.id" class="card shadow-sm mb-2">
             <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2 py-2">
                 <span class="chip" :class="c.statut">{{ etatLabel(c.statut) }}</span>
-                <span class="fw-semibold">{{ c.projet_nom || c.projet_id }}</span>
+                <span class="fw-semibold">{{ c.titre || (c.type === 'nouveau_projet' ? 'Nouvel ABC proposé' : c.projet_id) }}</span>
                 <span class="text-muted small">· {{ typeLabel(c.type) }}</span>
             </div>
             <div class="card-body py-2">
@@ -118,6 +125,10 @@ async function act(id, action) {
                     <template v-if="c.verif_note"> — {{ c.verif_note }}</template>
                     <template v-if="c.verif_lien"> · <a :href="c.verif_lien" target="_blank" rel="noopener">Lien source</a></template>
                 </div>
+                <div v-if="c.type === 'nouveau_projet' && c.statut === 'en_attente'" class="small text-info mt-1">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                    Valider crée ce nouvel ABC (projet, communes, verdict initial) et l'ajoute à la carte.
+                </div>
                 <div v-if="c.statut === 'en_attente'" class="d-flex gap-2 flex-wrap mt-2">
                     <button class="btn btn-sm btn-success" :disabled="busy" @click="act(c.id, 'valider')"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Valider</button>
                     <button class="btn btn-sm btn-danger" :disabled="busy" title="Information erronée : la suggestion est rejetée"
@@ -126,7 +137,9 @@ async function act(id, action) {
                         @click="act(c.id, 'annuler')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Annuler</button>
                 </div>
                 <div v-else-if="c.statut === 'validee'" class="d-flex gap-2 flex-wrap mt-2">
-                    <button class="btn btn-sm btn-warning" :disabled="busy" @click="act(c.id, 'retirer')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer (rollback)</button>
+                    <button class="btn btn-sm btn-warning" :disabled="busy"
+                        :title="c.type === 'nouveau_projet' ? 'Supprime le projet créé (communes et verdict compris) ; la proposition reste tracée' : null"
+                        @click="act(c.id, 'retirer')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer ({{ c.type === 'nouveau_projet' ? 'supprimer le projet' : 'rollback' }})</button>
                 </div>
             </div>
         </div>

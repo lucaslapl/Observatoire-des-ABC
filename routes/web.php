@@ -13,6 +13,7 @@ use App\Http\Controllers\FeedController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PatrimoineController;
 use App\Http\Controllers\ProjetsListeController;
+use App\Http\Controllers\PropositionAbcController;
 use App\Http\Controllers\SitemapController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -41,6 +42,7 @@ Route::get('/robots.txt', fn () => response(
         'Disallow: /login',
         'Disallow: /register',
         'Disallow: /profil',
+        'Disallow: /proposer-abc',
         'Disallow: /forgot-password',
         'Disallow: /reset-password',
         'Disallow: /verification-email',
@@ -138,6 +140,13 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/profil', [ProfilController::class, 'index'])->name('profil');
+
+    // Proposition d'un ABC absent des données officielles : réservée aux
+    // inscrits vérifiés, passée par la modération avant publication.
+    Route::get('/proposer-abc', [PropositionAbcController::class, 'create'])->name('proposer-abc');
+    Route::post('/proposer-abc', [PropositionAbcController::class, 'store'])
+        ->middleware('throttle:propositions')->name('proposer-abc.store');
+
     Route::put('/profil/password', [ProfilController::class, 'updatePassword'])->name('profil.password');
     Route::put('/profil/anonymat', [ProfilController::class, 'updateAnonymat'])->name('profil.anonymat');
     Route::delete('/profil', [ProfilController::class, 'destroy'])->name('profil.destroy');

@@ -49,6 +49,13 @@ class ContributionController extends Controller
             return response()->json(['error' => 'Projet introuvable'], 404);
         }
 
+        // Les propositions d'ABC manquants (type nouveau_projet) passent par
+        // le formulaire dédié /proposer-abc : ici, elles n'ont pas de projet
+        // existant à corriger.
+        if ($validated['type'] === 'nouveau_projet') {
+            return response()->json(['error' => 'Les propositions de nouvel ABC passent par le formulaire /proposer-abc'], 422);
+        }
+
         $payload = ContributionService::payloadFromInput($validated);
 
         $contribution = Contribution::create([

@@ -24,7 +24,7 @@ class LandingService
         ['a_venir' => 'Va débuter', 'en_cours' => 'En cours', 'termine' => 'Terminé', 'inconnu' => 'Statut inconnu'];
 
     public const SOURCES =
-        ['data.gouv' => 'Registre OFB', 'wayback' => 'Registre OFB (archives 2022)', 'fondsvert-p113-2024' => 'Fonds vert 2024', 'fondsvert-p113-2025' => 'Fonds vert 2025'];
+        ['data.gouv' => 'Registre OFB', 'wayback' => 'Registre OFB (archives 2022)', 'fondsvert-p113-2024' => 'Fonds vert 2024', 'fondsvert-p113-2025' => 'Fonds vert 2025', 'contribution' => 'Contribution'];
 
     public function statutLabel(?string $statut): string
     {

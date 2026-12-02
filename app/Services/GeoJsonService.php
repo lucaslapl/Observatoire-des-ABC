@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Commune;
+use App\Models\Contribution;
 
 /**
  * Builder GeoJSON (port exact de src/geojson.ts).
@@ -28,7 +29,25 @@ class GeoJsonService
             ->where(fn ($q) => $q->where('communes.lon', '!=', 0)->orWhere('communes.lat', '!=', 0))
             ->get();
 
-        $features = $communes->map(function ($c) {
+        // Auteurs des ABC issus de propositions (source « contribution ») :
+        // le nom du contributeur, masqué s'il a demandé l'anonymat — même
+        // règle que le journal des mises à jour (ChangelogService).
+        $contributeurs = $communes->filter(fn ($c) => $c->source === 'contribution')
+            ->pluck('projet_id')->unique()->values();
+        $nomsContributeurs = $contributeurs->isEmpty() ? collect() : Contribution::query()
+            ->whereIn('projet_id', $contributeurs)
+            ->where('type', 'nouveau_projet')
+            ->with('user:id,name,contributions_anonymes')
+            ->get(['id', 'projet_id', 'user_id'])
+            ->mapWithKeys(function (Contribution $c) {
+                $u = $c->user;
+
+                return [$c->projet_id => ! $u || $u->contributions_anonymes
+                    ? 'un contributeur anonyme'
+                    : $u->name];
+            });
+
+        $features = $communes->map(function ($c) use ($nomsContributeurs) {
             $statutAffichage = $this->status->statutDepuisVerification($c->verif_etat) ?? $c->statut;
 
             return [
@@ -59,6 +78,9 @@ class GeoJsonService
                     'departement' => $c->libelle_departement,
                     'region' => $c->region,
                     'source' => $c->source,
+                    'contributeur' => $c->source === 'contribution'
+                        ? ($nomsContributeurs[$c->projet_id] ?? 'un contributeur anonyme')
+                        : null,
                 ],
             ];
         });

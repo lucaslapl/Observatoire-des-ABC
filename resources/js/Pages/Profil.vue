@@ -25,6 +25,7 @@ const typeLabel = (type) => ({
     lien: 'Lien',
     autre: 'Autre',
     date_debut: 'Dates',
+    nouveau_projet: 'Nouvel ABC',
 }[type] ?? type);
 
 const passwordForm = useForm({
@@ -87,10 +88,16 @@ const formatDate = (iso) => new Date(iso).toLocaleDateString('fr-FR', {
 
             <div class="card shadow-sm mb-4">
                 <div class="card-body">
-                    <h2 class="h6 mb-3">Mes contributions ({{ contributions.length }})</h2>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h2 class="h6 mb-0">Mes contributions ({{ contributions.length }})</h2>
+                        <Link href="/proposer-abc" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Proposer un ABC manquant
+                        </Link>
+                    </div>
                     <p v-if="contributions.length === 0" class="text-muted small mb-0">
                         Aucune contribution pour l'instant. Depuis la carte, ouvrez un projet ABC
                         et proposez une correction : elle apparaîtra ici avec son statut.
+                        Vous pouvez aussi proposer un ABC absent des données officielles.
                     </p>
                     <div v-else class="table-responsive">
                         <table class="table table-sm align-middle mb-0">

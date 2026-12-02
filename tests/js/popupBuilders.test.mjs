@@ -23,6 +23,26 @@ const base = {
     anomalie: false,
 };
 
+test('buildPopup : ABC issu d\'une proposition — nom du contributeur dans la ligne source', () => {
+    const html = buildPopup({ ...base, source: 'contribution', contributeur: 'Jean Dupont' }, false);
+    assert.match(html, /Source : proposé par Jean Dupont/);
+    assert.doesNotMatch(html, /Source : Contribution/);
+});
+
+test('buildPopup : contributeur anonyme et nom échappé', () => {
+    assert.match(
+        buildPopup({ ...base, source: 'contribution', contributeur: 'un contributeur anonyme' }, false),
+        /Source : proposé par un contributeur anonyme/,
+    );
+    const html = buildPopup({ ...base, source: 'contribution', contributeur: '<b>Pirate</b>' }, false);
+    assert.doesNotMatch(html, /<b>Pirate<\/b>/);
+    assert.match(html, /proposé par &lt;b&gt;Pirate&lt;\/b&gt;/);
+});
+
+test('buildPopup : sans contributeur, libellé de source inchangé', () => {
+    assert.match(buildPopup({ ...base, source: 'contribution' }, false), /Source : Contribution/);
+});
+
 test('buildPopup : contenu principal et lien de contribution', () => {
     const html = buildPopup(base, false);
     assert.match(html, /<b>ABC Test<\/b>/);

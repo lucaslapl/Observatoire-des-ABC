@@ -59,6 +59,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(6)->by($request->ip()),
         ]);
 
+        // Proposition d'ABC manquant (inscrit vérifié) : 5/h par compte,
+        // 15/h par IP (comptes multiples derrière une même adresse).
+        RateLimiter::for('propositions', fn (Request $request) => [
+            Limit::perHour(5)->by($request->user()->id ?? $request->ip()),
+            Limit::perHour(15)->by($request->ip()),
+        ]);
+
         // API publique v1 : accès ouvert sans clé, 60 requêtes/min par IP.
         RateLimiter::for('api-v1', fn (Request $request) => [
             Limit::perMinute((int) config('api.throttle_per_minute'))->by($request->ip()),

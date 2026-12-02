@@ -128,7 +128,11 @@ class CollectService
         $candidates = Projet::query()
             ->whereNotIn('id', $ingestedIds)
             ->whereNotIn('id', Verification::select('projet_id'))
-            ->whereNotIn('id', Contribution::select('projet_id'))
+            // contributions.projet_id est nullable (propositions d'ABC
+            // manquants : le projet n'existe pas avant la validation) : sans
+            // whereNotNull, le NOT IN contiendrait NULL et ne renverrait
+            // plus aucune ligne — plus aucune suppression, en silence.
+            ->whereNotIn('id', Contribution::select('projet_id')->whereNotNull('projet_id'))
             // Un projet financé (Fonds vert) ne disparaît pas avec la ligne
             // de financement : le rattachement est conservé.
             ->whereNotIn('id', Financement::select('project_id'))

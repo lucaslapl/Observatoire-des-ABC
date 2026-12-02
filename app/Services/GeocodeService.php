@@ -73,6 +73,66 @@ class GeocodeService
     }
 
     /**
+     * Détail d'une commune par code INSEE (propositions d'ABC manquants) :
+     * nom, coordonnées, démographie et découpage administratif. Les
+     * coordonnées sont mises en cache dans geo_cache comme le collect :
+     * le prochain enrichGeocoding ne re-requêtera pas le code.
+     *
+     * Retourne null si le code est inconnu de l'API ou injoignable : la
+     * commune reste alors insérée sans coordonnées et le prochain collect
+     * la géocodera (aucun blacklistage lon=0/lat=0 sur un échec réseau).
+     *
+     * @return array{nom: ?string, lon: float, lat: float, population: ?int, surface_km2: ?float, departement: ?string, region: ?string, epci: ?string}|null
+     */
+    public function communeDetail(string $code): ?array
+    {
+        $res = Http::acceptJson()
+            ->withHeaders(['User-Agent' => config('abc.user_agent')])
+            ->get("https://geo.api.gouv.fr/communes/{$code}", [
+                'fields' => 'name,centre,population,surface,codeDepartement,codeRegion,codeEpci',
+            ]);
+
+        if (! $res->successful()) {
+            return null;
+        }
+
+        $j = $res->json();
+        $updates = ['lon' => 0, 'lat' => 0];
+        if (isset($j['centre']['coordinates'])) {
+            $updates['lon'] = $j['centre']['coordinates'][0];
+            $updates['lat'] = $j['centre']['coordinates'][1];
+        }
+        if (isset($j['name'])) {
+            $updates['name'] = $j['name'];
+        }
+        $population = null;
+        if (isset($j['population'])) {
+            $population = (int) $j['population'];
+            $updates['population'] = $population;
+        }
+        $surfaceKm2 = null;
+        if (isset($j['surface'])) {
+            $surfaceKm2 = round(((float) $j['surface']) / 100, 2);
+            $updates['surface_km2'] = $surfaceKm2;
+        }
+        GeoCache::updateOrCreate(
+            ['code_geographique' => $code],
+            $updates,
+        );
+
+        return [
+            'nom' => $j['name'] ?? $j['nom'] ?? null,
+            'lon' => $updates['lon'],
+            'lat' => $updates['lat'],
+            'population' => $population,
+            'surface_km2' => $surfaceKm2,
+            'departement' => $j['codeDepartement'] ?? null,
+            'region' => $j['codeRegion'] ?? null,
+            'epci' => $j['codeEpci'] ?? null,
+        ];
+    }
+
+    /**
      * Récupération avec un pool de 12 workers (équivalent de CONCURRENCY = 12).
      */
     private function fetchParallel(array $codes): void

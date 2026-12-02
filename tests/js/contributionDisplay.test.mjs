@@ -44,3 +44,21 @@ test('payloadLines : payload vide -> aucune ligne', () => {
     assert.deepEqual(payloadLines({}), []);
     assert.deepEqual(payloadLines(null), []);
 });
+
+test('payloadLines : proposition d\'ABC manquant (communes, structure porteuse)', () => {
+    const lines = payloadLines({
+        nom: 'ABC de Saint-Mathieu',
+        structure_porteuse: 'Commune de Saint-Mathieu',
+        statut_suggere: 'en_cours',
+        communes: [
+            { code: '34281', nom: 'Saint-Mathieu-de-Tréviers' },
+            { code: '34088' },
+        ],
+    });
+    assert.deepEqual(lines, [
+        { label: 'Structure porteuse', value: 'Commune de Saint-Mathieu' },
+        { label: 'Statut suggéré', value: 'En cours' },
+        { label: 'Communes', value: 'Saint-Mathieu-de-Tréviers (34281), 34088' },
+    ]);
+});
+

@@ -58,6 +58,12 @@ export function titreHtml(p) {
 export function buildPopup(p, isAdmin) {
     const src = p.source || '';
     const srcFr = SRC_FR[src] || src;
+    // ABC issu d'une proposition : le nom du contributeur remplace le
+    // libellé brut de la source (anonymisé si le contributeur l'a demandé,
+    // la propriété geojson porte déjà « un contributeur anonyme »).
+    const srcTxt = src === 'contribution' && p.contributeur
+        ? `proposé par ${esc(p.contributeur)}`
+        : srcFr;
     const v = VERDICT[p.verif_etat];
     const confirme = v && ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir', 'confirme_date'].includes(p.verif_etat);
     const verifNote = v
@@ -75,7 +81,7 @@ export function buildPopup(p, isAdmin) {
         !confirme && p.estime_termine ? `<br><b style="color:#2d6a4f"><i class="bi bi-check-lg" aria-hidden="true"></i> Terminé (estimation)</b><br><small>Statut officiel inconnu, projet débuté en ${p.annee_debut} (> 5 ans)</small>` : '',
         p.anomalie ? `<br><b style="color:#b91c1c"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Commune incohérente</b><br><small>À ${Math.round(p.distance_km)} km de son groupe — non reliée, à vérifier</small>` : '',
         verifNote,
-        `<br><small>${p.verifie ? 'Source initiale' : 'Source'} : ${srcFr}</small>`,
+        `<br><small>${p.verifie ? 'Source initiale' : 'Source'} : ${srcTxt}</small>`,
         delBtn(p, isAdmin),
     ].join('');
     return info + buildContribLink(p.projet_id);
