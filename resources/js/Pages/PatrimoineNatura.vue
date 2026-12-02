@@ -37,10 +37,10 @@ const evalLabel = (l) => ({ A: 'excellente', B: 'bonne', C: 'significative', D: 
 
 const pageTitle = computed(() => `Site Natura 2000 ${s.value.nom || s.value.sitecode} (${s.value.sitecode})`);
 
-/* Fiches INPN : espèce par cd_nom (cd_ref = taxon de référence, donc
-   nom valide), habitat par code EUR de l'annexe I (cd_ue, ex. 2110). */
+/* Fiche de l'espèce sur l'INPN (le site INPN indexe ses fiches par
+   cd_nom ; cd_ref = taxon de référence, donc nom valide). Les fiches
+   habitats INPN sont en erreur 500 à date : pas de lien habitat. */
 const lienEspeceInpn = (cdRef) => (cdRef ? `https://inpn.mnhn.fr/espece/cd_nom/${cdRef}` : null);
-const lienHabitatInpn = (cdUe) => (cdUe ? `https://inpn.mnhn.fr/habitat/cd_hab/${cdUe}` : null);
 
 /* Coupe une description au dernier mot complet sous la limite, avec
    ellipse (les meta descriptions sont tronquées vers ~155 caractères). */
@@ -130,7 +130,6 @@ const jsonLd = computed(() => [
                 <h2 class="h6">Habitats d'intérêt communautaire</h2>
                 <p class="small text-muted">
                     Habitats de l'annexe I de la directive Habitats recensés sur le site (formulaire standard de données).
-                    Chaque habitat renvoie à sa fiche sur le site de l'INPN.
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm table-striped align-middle small">
@@ -146,19 +145,9 @@ const jsonLd = computed(() => [
                         <tbody>
                             <tr v-for="h in s.habitats" :key="h.cd_ue + (h.cd_hab || '')">
                                 <td class="habitat-nom">
-                                    <a
-                                        v-if="lienHabitatInpn(h.cd_ue)"
-                                        class="text-decoration-none"
-                                        :href="lienHabitatInpn(h.cd_ue)"
-                                        target="_blank"
-                                        rel="noopener"
-                                        title="Fiche de l'habitat sur l'INPN (nouvel onglet)"
-                                    ><span class="badge text-bg-light">{{ h.cd_ue }}</span><span v-if="h.nom"> {{ h.nom }}</span></a>
-                                    <template v-else>
-                                        <span class="badge text-bg-light">{{ h.cd_ue }}</span>
-                                        <span v-if="h.nom"> {{ h.nom }}</span>
-                                    </template>
+                                    <span class="badge text-bg-light">{{ h.cd_ue }}</span>
                                     <span v-if="h.prioritaire" class="badge text-bg-warning" title="Habitat prioritaire (directive Habitats)">prioritaire</span>
+                                    <span v-if="h.nom"> {{ h.nom }}</span>
                                 </td>
                                 <td class="text-muted">{{ h.cd_hab || '—' }}</td>
                                 <td>
