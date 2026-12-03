@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Fiches publiques « patrimoine écologique » : ZNIEFF et sites Natura
@@ -239,21 +240,42 @@ class PatrimoineFicheService
     }
 
     /**
+     * Motif LIKE pour une saisie libre : mise en minuscules et retrait des
+     * jokers (%, _, antislash) — pas de clause ESCAPE, dont la syntaxe
+     * pose des problèmes au parseur de placeholders PDO pgsql.
+     */
+    private function motif(?string $texte): ?string
+    {
+        if ($texte === null) {
+            return null;
+        }
+        $texte = trim($texte);
+
+        return $texte === '' ? null : '%'.Str::lower(preg_replace('/[%_\\\\]/u', ' ', $texte)).'%';
+    }
+
+    /**
      * Liste paginée des ZNIEFF éligibles.
      *
-     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, par_page: int, pages: int}
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, par_page: int, pages: int, q: string|null}
      */
-    public function znieffListing(int $page): array
+    public function znieffListing(int $page, ?string $q = null): array
     {
         $codes = $this->codesCommunesAbc();
+        $motif = $this->motif($q);
 
-        $total = $this->nbZnieff($codes);
+        $total = $this->nbZnieff($codes, $motif);
         $pages = max(1, (int) ceil($total / self::PAR_PAGE));
         $page = min(max(1, $page), $pages);
 
-        $items = DB::table('inpn_znieff as z')
+        $requete = DB::table('inpn_znieff as z')
             ->join('inpn_znieff_communes as zc', 'zc.znieff_id', '=', 'z.id')
-            ->whereIn('zc.code_commune', $codes)
+            ->whereIn('zc.code_commune', $codes);
+        if ($motif !== null) {
+            $requete->whereRaw('LOWER(z.nom) LIKE ?', [$motif]);
+        }
+
+        $items = $requete
             ->groupBy('z.id', 'z.id_national', 'z.nom', 'z.ty_zone', 'z.surface_ha')
             ->orderBy('z.nom')
             ->forPage($page, self::PAR_PAGE)
@@ -270,7 +292,7 @@ class PatrimoineFicheService
             ])
             ->all();
 
-        return ['items' => $items, 'total' => $total, 'page' => $page, 'par_page' => self::PAR_PAGE, 'pages' => $pages];
+        return ['items' => $items, 'total' => $total, 'page' => $page, 'par_page' => self::PAR_PAGE, 'pages' => $pages, 'q' => $q];
     }
 
     /**
@@ -389,19 +411,28 @@ class PatrimoineFicheService
     /**
      * Liste paginée des sites Natura 2000 éligibles.
      *
-     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, par_page: int, pages: int}
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, par_page: int, pages: int, q: string|null}
      */
-    public function naturaListing(int $page): array
+    public function naturaListing(int $page, ?string $q = null): array
     {
         $codes = $this->codesCommunesAbc();
+        $motif = $this->motif($q);
 
-        $total = $this->nbNatura($codes);
+        $total = $this->nbNatura($codes, $motif);
         $pages = max(1, (int) ceil($total / self::PAR_PAGE));
         $page = min(max(1, $page), $pages);
 
-        $items = DB::table('inpn_natura_sites as s')
+        $requete = DB::table('inpn_natura_sites as s')
             ->join('inpn_natura_communes as nc', 'nc.sitecode', '=', 's.sitecode')
-            ->whereIn('nc.code_commune', $codes)
+            ->whereIn('nc.code_commune', $codes);
+        if ($motif !== null) {
+            $requete->where(function ($w) use ($motif) {
+                $w->whereRaw("LOWER(COALESCE(s.nom, '')) LIKE ?", [$motif])
+                    ->orWhereRaw('LOWER(s.sitecode) LIKE ?', [$motif]);
+            });
+        }
+
+        $items = $requete
             ->groupBy('s.sitecode', 's.nom', 's.type_site')
             ->orderBy('s.sitecode')
             ->forPage($page, self::PAR_PAGE)
@@ -417,7 +448,7 @@ class PatrimoineFicheService
             ])
             ->all();
 
-        return ['items' => $items, 'total' => $total, 'page' => $page, 'par_page' => self::PAR_PAGE, 'pages' => $pages];
+        return ['items' => $items, 'total' => $total, 'page' => $page, 'par_page' => self::PAR_PAGE, 'pages' => $pages, 'q' => $q];
     }
 
     /**
@@ -539,22 +570,31 @@ class PatrimoineFicheService
         return DB::table('communes')->distinct()->pluck('code_geographique');
     }
 
-    private function nbZnieff(Collection $codes): int
+    private function nbZnieff(Collection $codes, ?string $motif = null): int
     {
-        return DB::table('inpn_znieff as z')
+        $requete = DB::table('inpn_znieff as z')
             ->join('inpn_znieff_communes as zc', 'zc.znieff_id', '=', 'z.id')
-            ->whereIn('zc.code_commune', $codes)
-            ->distinct('z.id')
-            ->count('z.id');
+            ->whereIn('zc.code_commune', $codes);
+        if ($motif !== null) {
+            $requete->whereRaw('LOWER(z.nom) LIKE ?', [$motif]);
+        }
+
+        return $requete->distinct('z.id')->count('z.id');
     }
 
-    private function nbNatura(Collection $codes): int
+    private function nbNatura(Collection $codes, ?string $motif = null): int
     {
-        return DB::table('inpn_natura_sites as s')
+        $requete = DB::table('inpn_natura_sites as s')
             ->join('inpn_natura_communes as nc', 'nc.sitecode', '=', 's.sitecode')
-            ->whereIn('nc.code_commune', $codes)
-            ->distinct('s.sitecode')
-            ->count('s.sitecode');
+            ->whereIn('nc.code_commune', $codes);
+        if ($motif !== null) {
+            $requete->where(function ($w) use ($motif) {
+                $w->whereRaw("LOWER(COALESCE(s.nom, '')) LIKE ?", [$motif])
+                    ->orWhereRaw('LOWER(s.sitecode) LIKE ?', [$motif]);
+            });
+        }
+
+        return $requete->distinct('s.sitecode')->count('s.sitecode');
     }
 
     /**

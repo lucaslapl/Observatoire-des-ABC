@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
@@ -25,7 +25,30 @@ const pageDescription = computed(() =>
     `Liste des ${props.listing.total.toLocaleString('fr-FR')} sites Natura 2000 (ZSC et ZPS) touchant les communes ayant un Atlas de la Biodiversité Communale.`
 );
 
-const pageUrl = (n) => (n === 1 ? '/patrimoine/natura' : `/patrimoine/natura?page=${n}`);
+/* Recherche en temps réel : saisie locale, requête serveur débouncée
+   (seul moyen de couvrir toutes les pages de la liste paginée). */
+const q = ref(props.listing.q ?? '');
+
+let attente = null;
+watch(q, (valeur) => {
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+        const courante = props.listing.q ?? '';
+        if (valeur === courante) return;
+        router.get('/patrimoine/natura', valeur ? { q: valeur } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['listing'],
+        });
+    }, 300);
+});
+
+const pageUrl = (n) => {
+    const chemin = n === 1 ? '/patrimoine/natura' : `/patrimoine/natura?page=${n}`;
+    const courante = props.listing.q;
+
+    return courante ? `${chemin}${chemin.includes('?') ? '&' : '?'}q=${encodeURIComponent(courante)}` : chemin;
+};
 </script>
 
 <template>
@@ -40,12 +63,32 @@ const pageUrl = (n) => (n === 1 ? '/patrimoine/natura' : `/patrimoine/natura?pag
                 commune ayant un ABC.
             </p>
 
+            <div class="row mb-3">
+                <div class="col-sm-6 col-md-4">
+                    <label for="recherche-natura" class="visually-hidden">Rechercher un site Natura 2000 par son nom ou son code</label>
+                    <input
+                        id="recherche-natura"
+                        v-model="q"
+                        type="search"
+                        class="form-control form-control-sm"
+                        placeholder="Rechercher par nom ou code…"
+                        autocomplete="off"
+                    />
+                </div>
+            </div>
+            <p v-if="listing.q" class="small text-muted">
+                {{ listing.total.toLocaleString('fr-FR') }} résultat{{ listing.total > 1 ? 's' : '' }} pour « {{ listing.q }} »
+            </p>
+
             <div class="table-responsive">
                 <table class="table table-sm table-striped align-middle small">
                     <thead>
                         <tr><th>Site</th><th>Code</th><th>Type</th><th class="text-end">Communes ABC concernées</th></tr>
                     </thead>
                     <tbody>
+                        <tr v-if="listing.items.length === 0">
+                            <td colspan="4" class="text-center text-muted">Aucun site Natura 2000 ne correspond à cette recherche.</td>
+                        </tr>
                         <tr v-for="s in listing.items" :key="s.sitecode">
                             <td><Link class="text-reset text-decoration-none" :href="`/patrimoine/natura/${s.sitecode}`">{{ s.nom || 'Site ' + s.sitecode }}</Link></td>
                             <td class="text-muted">{{ s.sitecode }}</td>

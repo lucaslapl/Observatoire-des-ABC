@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
@@ -21,7 +21,30 @@ const pageDescription = computed(() =>
     `Liste des ${props.listing.total.toLocaleString('fr-FR')} ZNIEFF (zones naturelles d'intérêt écologique, faunistique et floristique) touchant les communes ayant un Atlas de la Biodiversité Communale.`
 );
 
-const pageUrl = (n) => (n === 1 ? '/patrimoine/znieff' : `/patrimoine/znieff?page=${n}`);
+/* Recherche en temps réel : saisie locale, requête serveur débouncée
+   (seul moyen de couvrir toutes les pages de la liste paginée). */
+const q = ref(props.listing.q ?? '');
+
+let attente = null;
+watch(q, (valeur) => {
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+        const courante = props.listing.q ?? '';
+        if (valeur === courante) return;
+        router.get('/patrimoine/znieff', valeur ? { q: valeur } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['listing'],
+        });
+    }, 300);
+});
+
+const pageUrl = (n) => {
+    const chemin = n === 1 ? '/patrimoine/znieff' : `/patrimoine/znieff?page=${n}`;
+    const courante = props.listing.q;
+
+    return courante ? `${chemin}${chemin.includes('?') ? '&' : '?'}q=${encodeURIComponent(courante)}` : chemin;
+};
 </script>
 
 <template>
@@ -36,12 +59,32 @@ const pageUrl = (n) => (n === 1 ? '/patrimoine/znieff' : `/patrimoine/znieff?pag
                 touchent au moins une commune ayant un ABC.
             </p>
 
+            <div class="row mb-3">
+                <div class="col-sm-6 col-md-4">
+                    <label for="recherche-znieff" class="visually-hidden">Rechercher une ZNIEFF par son nom</label>
+                    <input
+                        id="recherche-znieff"
+                        v-model="q"
+                        type="search"
+                        class="form-control form-control-sm"
+                        placeholder="Rechercher par nom…"
+                        autocomplete="off"
+                    />
+                </div>
+            </div>
+            <p v-if="listing.q" class="small text-muted">
+                {{ listing.total.toLocaleString('fr-FR') }} résultat{{ listing.total > 1 ? 's' : '' }} pour « {{ listing.q }} »
+            </p>
+
             <div class="table-responsive">
                 <table class="table table-sm table-striped align-middle small">
                     <thead>
                         <tr><th>Nom</th><th>Type</th><th class="text-end">Surface (ha)</th><th class="text-end">Communes ABC concernées</th></tr>
                     </thead>
                     <tbody>
+                        <tr v-if="listing.items.length === 0">
+                            <td colspan="4" class="text-center text-muted">Aucune ZNIEFF ne correspond à cette recherche.</td>
+                        </tr>
                         <tr v-for="z in listing.items" :key="z.id_national">
                             <td><Link class="text-reset text-decoration-none" :href="`/patrimoine/znieff/${z.id_national}`">{{ z.nom }}</Link></td>
                             <td><span class="badge text-bg-light" :title="z.ty_zone === 1 ? 'Secteur de grand intérêt biologique' : 'Grand ensemble naturel riche'">Type {{ z.ty_zone }}</span></td>

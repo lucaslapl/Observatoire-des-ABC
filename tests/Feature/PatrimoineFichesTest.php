@@ -306,6 +306,44 @@ class PatrimoineFichesTest extends TestCase
         );
     }
 
+    public function test_listings_recherche_par_q(): void
+    {
+        // ZNIEFF : filtre par nom, insensible à la casse.
+        $this->get('/patrimoine/znieff?q=bois')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('PatrimoineZnieffListe')
+                ->where('listing.q', 'bois')
+                ->where('listing.total', 1)
+                ->where('listing.items.0.nom', 'BOIS DE LOUZAIE')
+        );
+
+        // ZNIEFF : saisie sans résultat.
+        $this->get('/patrimoine/znieff?q=marais')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('PatrimoineZnieffListe')
+                ->where('listing.total', 0)
+                ->has('listing.items', 0)
+        );
+
+        // Natura : filtre par nom OU code, insensible à la casse.
+        $this->get('/patrimoine/natura?q=dunes')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('PatrimoineNaturaListe')
+                ->where('listing.total', 1)
+                ->where('listing.items.0.sitecode', 'FR8212001')
+        );
+
+        $this->get('/patrimoine/natura?q=fr8212')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('PatrimoineNaturaListe')
+                ->where('listing.total', 1)
+                ->where('listing.items.0.sitecode', 'FR8212001')
+        );
+
+        // Natura : le site hors périmètre ABC n'apparait jamais, même
+        // recherché explicitement.
+        $this->get('/patrimoine/natura?q=hors')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('PatrimoineNaturaListe')
+                ->where('listing.total', 0)
+        );
+    }
+
     public function test_sitemap_contient_les_fiches_eligibles_seulement(): void
     {
         Cache::forget('abc:sitemap');

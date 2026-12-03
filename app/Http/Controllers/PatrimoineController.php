@@ -25,7 +25,7 @@ class PatrimoineController extends Controller
     public function znieffListe(): Response
     {
         return Inertia::render('PatrimoineZnieffListe', [
-            'listing' => $this->fiches->znieffListing($this->page()),
+            'listing' => $this->fiches->znieffListing($this->page(), $this->recherche()),
         ]);
     }
 
@@ -39,7 +39,7 @@ class PatrimoineController extends Controller
     public function naturaListe(): Response
     {
         return Inertia::render('PatrimoineNaturaListe', [
-            'listing' => $this->fiches->naturaListing($this->page()),
+            'listing' => $this->fiches->naturaListing($this->page(), $this->recherche()),
         ]);
     }
 
@@ -50,6 +50,21 @@ class PatrimoineController extends Controller
     private function page(): int
     {
         return max(1, (int) request()->query('page', '1'));
+    }
+
+    /**
+     * Saisie libre de recherche (?q=) : trim, bornée à 100 caractères,
+     * null si vide. Le service neutralise les jokers SQL.
+     */
+    private function recherche(): ?string
+    {
+        $q = request()->query('q');
+        if (! is_string($q)) {
+            return null;
+        }
+        $q = trim($q);
+
+        return $q === '' ? null : mb_substr($q, 0, 100);
     }
 
     public function naturaShow(string $sitecode): Response
