@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Actualite;
 use App\Models\Commune;
+use App\Models\Contribution;
 use App\Models\Projet;
 use App\Support\LocalTime;
 use Illuminate\Support\Collection;
@@ -25,6 +26,56 @@ class LandingService
 
     public const SOURCES =
         ['data.gouv' => 'Registre OFB', 'wayback' => 'Registre OFB (archives 2022)', 'fondsvert-p113-2024' => 'Fonds vert 2024', 'fondsvert-p113-2025' => 'Fonds vert 2025', 'contribution' => 'Contribution'];
+
+    /**
+     * Auteur de la proposition d'un ABC source « contribution » : le nom du
+     * compte lieur, ou « un contributeur anonyme » s'il n'existe plus ou a
+     * demandé l'anonymat de ses contributions.
+     */
+    private function contributeurDuProjet(Projet $projet): ?string
+    {
+        if ($projet->source !== 'contribution') {
+            return null;
+        }
+
+        $contribution = Contribution::query()
+            ->where('projet_id', $projet->id)
+            ->where('type', 'nouveau_projet')
+            ->with('user:id,name,contributions_anonymes')
+            ->first(['id', 'user_id']);
+
+        $user = $contribution?->user;
+
+        return ! $user || $user->contributions_anonymes
+            ? 'un contributeur anonyme'
+            : $user->name;
+    }
+
+    /**
+     * Auteurs des corrections publiées appliquées à cette fiche, tous
+     * types confondus hors « nouveau_projet » (la proposition d'un ABC
+     * est créditée à part, via `contributeur`). Le nom du compte, ou
+     * « un contributeur anonyme » s'il n'existe plus ou a demandé
+     * l'anonymat de ses contributions. Les corrections retirées par la
+     * modération (statut « retiree ») ne sont pas créditées.
+     *
+     * @return array<int, string>
+     */
+    private function contributeursDuProjet(Projet $projet): array
+    {
+        return Contribution::query()
+            ->where('projet_id', $projet->id)
+            ->where('statut', 'validee')
+            ->where('type', '!=', 'nouveau_projet')
+            ->with('user:id,name,contributions_anonymes')
+            ->get(['id', 'user_id'])
+            ->map(fn (Contribution $c) => ! $c->user || $c->user->contributions_anonymes
+                ? 'un contributeur anonyme'
+                : $c->user->name)
+            ->unique()
+            ->values()
+            ->all();
+    }
 
     public function statutLabel(?string $statut): string
     {
@@ -139,6 +190,16 @@ class LandingService
             'statut_verifie' => $statutVerifie !== null,
             'source' => $projet->source,
             'source_label' => $this->sourceLabel($projet->source),
+            // Auteur d'un ABC issu d'une proposition (source « contribution ») :
+            // le nom du compte, masqué s'il a demandé l'anonymat — même règle
+            // que la carte (GeoJsonService) et le journal (ChangelogService).
+            // Null pour les fiches issues des sources officielles.
+            'contributeur' => $this->contributeurDuProjet($projet),
+            // Auteurs des corrections publiées appliquées à la fiche
+            // (statut, dates, note, lien, communes) : mêmes noms que ceux
+            // affichés dans l'historique, portés aussi hors de la seule
+            // section « Historique des modifications ».
+            'contributeurs' => $this->contributeursDuProjet($projet),
             'url_page' => $projet->url_page,
             'ami_ofb' => $projet->ami_ofb,
             'potentiellement_termine' => (bool) $projet->potentiellement_termine,

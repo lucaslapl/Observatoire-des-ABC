@@ -246,7 +246,9 @@ onBeforeUnmount(() => {
                                     </tr>
                                     <tr>
                                         <th scope="row" class="text-muted">Source</th>
-                                        <td>{{ projet.source_label }}</td>
+                                        <td>
+                                            {{ projet.source_label }}<template v-if="projet.contributeur"> — proposé par <span class="fw-semibold">{{ projet.contributeur }}</span></template>
+                                        </td>
                                     </tr>
                                     <tr v-if="projet.url_page">
                                         <th scope="row" class="text-muted">Lien source</th>
@@ -269,6 +271,11 @@ onBeforeUnmount(() => {
                                 <span :class="projet.verification.etat === 'douteux' || projet.verification.etat === 'introuvable' ? 'text-danger' : 'text-success'" class="fw-semibold">{{ projet.verification.label }}</span>
                                 <template v-if="projet.verification.note">&nbsp;— {{ projet.verification.note }}</template>
                                 <template v-if="projet.verification.lien">&nbsp;(<a :href="projet.verification.lien" target="_blank" rel="noopener">lien</a>)</template>
+                            </div>
+                            <div v-if="projet.contributeurs?.length" class="mt-3 small">
+                                <i class="bi bi-people me-1" aria-hidden="true"></i>
+                                {{ projet.contributeurs.length > 1 ? 'Corrections apportées par' : 'Correction apportée par' }}
+                                <span class="fw-semibold">{{ projet.contributeurs.join(', ') }}</span>
                             </div>
                             <div v-if="projet.donnees_2022" class="alert alert-warning small mt-3 mb-0">
                                 Statut figé à l'instantané des archives 2022 — site officiel hors ligne, statut possiblement obsolète.
