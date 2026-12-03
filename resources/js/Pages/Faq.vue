@@ -98,8 +98,8 @@ const faqs = [
             <p>
                 Elles sont collectées automatiquement, puis <strong>vérifiées à la main</strong>, un travail de longue haleine : les projets
                 suspects sont examinés un par un (la liste est publique sur la page
-                <a href="/verify">Vérification</a>), et chaque fiche peut recevoir des corrections de la part
-                des visiteurs. Ce travail humain <strong>prime toujours</strong> sur la collecte automatique (il n'est jamais écrasé par une mise à jour) et chaque correction est conservée dans un
+                <a href="/verify">Vérification</a>), chaque fiche peut recevoir des corrections de la part
+                des visiteurs, et les inscrits peuvent proposer l'ajout d'ABC manquants. Ce travail humain <strong>prime toujours</strong> sur la collecte automatique (il n'est jamais écrasé par une mise à jour) et chaque correction est conservée dans un
                 journal d'audit.
             </p>
         `,
@@ -112,7 +112,9 @@ const faqs = [
         reponse: `
             <p>
                 Depuis la fiche de chaque projet ABC, un formulaire permet de <strong>proposer une correction</strong>
-                (dates, statut, structure porteuse). L'inscription au site est <a href="/register">ouverte</a>
+                (dates, statut, structure porteuse), et un ABC absent des sources officielles peut être
+                <strong>proposé comme manquant</strong> depuis la page
+                <a href="/proposer-abc">Proposer un ABC</a>. L'inscription au site est <a href="/register">ouverte</a>
                 (vérification de l'email requise) et donne le rôle de contributeur ; chaque proposition est
                 examinée par une équipe de modération avant d'être appliquée. On peut aussi simplement écrire
                 via la page <a href="/contact">Contact</a>.

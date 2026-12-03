@@ -103,8 +103,9 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
                 </li>
                 <li>
                     <strong>Les contributions du public</strong> : chaque fiche projet permet de signaler
-                    une erreur ou proposer une correction (dates, statut, structure porteuse).
-                    Une équipe de modération examine chaque proposition avant application.
+                    une erreur ou proposer une correction (dates, statut, structure porteuse), et tout inscrit
+                    peut <Link href="/proposer-abc">proposer un ABC manquant</Link> (commune, structure porteuse,
+                    avancement). Une équipe de modération examine chaque proposition avant application.
                 </li>
             </ul>
             <p>
@@ -146,7 +147,8 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
                 réappliquées à chaque collect ; les corrections humaines validées, elles,
                 priment définitivement. Si vous repérez une erreur,
                 <Link href="/contact">écrivez-nous</Link> ou proposez une correction depuis la fiche
-                du projet concerné.
+                du projet concerné ; si un ABC entier manque aux sources, les inscrits peuvent le
+                <Link href="/proposer-abc">proposer comme manquant</Link>.
             </p>
 
             <h2>6. Le patrimoine écologique : des faits bruts de l'INPN</h2>

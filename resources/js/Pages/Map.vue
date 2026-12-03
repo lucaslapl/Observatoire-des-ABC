@@ -227,7 +227,7 @@ const seoJsonLd = computed(() => {
                             <h2><i class="bi bi-pencil-square" aria-hidden="true"></i> Votre connaissance du terrain</h2>
                             <p>
                                 L'Observatoire s'appuie sur des données publiques, mais votre connaissance du terrain
-                                compte tout autant : corrigez un statut, précisez une période, signalez un projet manquant.
+                                compte tout autant : corrigez un statut, précisez une période, proposez un ABC manquant.
                             </p>
                             <template v-if="!authUser">
                                 <Link class="btn btn-success btn-sm" href="/register?raison=contribution">Créer un compte</Link>
@@ -237,7 +237,8 @@ const seoJsonLd = computed(() => {
                                 </div>
                             </template>
                             <template v-else>
-                                <Link class="btn btn-success btn-sm" href="/profil">Gérer mes contributions</Link>
+                                <Link class="btn btn-success btn-sm" href="/proposer-abc">Proposer un ABC manquant</Link>
+                                <Link class="btn btn-outline-success btn-sm ms-1" href="/profil">Gérer mes contributions</Link>
                             </template>
                         </div>
                     </div>

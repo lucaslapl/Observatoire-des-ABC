@@ -40,7 +40,8 @@ const submit = () => {
             <div class="card shadow-sm w-100" style="max-width: 420px;">
                 <div class="card-body p-4">
                     <div v-if="raison === 'contribution'" class="alert alert-info small py-2 mb-3">
-                        La suggestion de corrections depuis la carte nécessite un compte.
+                        Les contributions (corrections depuis la carte, proposition d'un ABC manquant)
+                        nécessitent un compte.
                         Créez-le ci-dessous, vérifiez votre adresse email, puis revenez sur la carte.
                         Les corrections validées sont publiées sous
                         <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,

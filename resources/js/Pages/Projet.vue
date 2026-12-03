@@ -294,6 +294,9 @@ onBeforeUnmount(() => {
                             >
                                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
                             </Link>
+                            <Link class="btn btn-outline-secondary btn-sm text-nowrap ms-1" href="/proposer-abc">
+                                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Proposer un ABC manquant
+                            </Link>
                         </div>
                     </div>
 

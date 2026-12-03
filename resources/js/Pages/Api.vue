@@ -99,8 +99,8 @@ function copyCredit() {
                 ni suggérer un cautionnement par l'Observatoire des ABC, l'OFB ou le Fonds vert.
             </p>
             <p class="small text-muted">
-                Les corrections des contributeurs sont intégrées aux données publiées sous cette même
-                licence : chaque proposition l'accepte explicitement (case du formulaire de correction,
+                Les corrections et ajouts des contributeurs sont intégrés aux données publiées sous cette même
+                licence : chaque proposition l'accepte explicitement (case du formulaire de contribution,
                 acceptation enregistrée), avec un crédit collectif — jamais nominatif.
             </p>
             <p>

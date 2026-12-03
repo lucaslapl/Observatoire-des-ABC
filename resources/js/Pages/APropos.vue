@@ -68,8 +68,9 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
             </p>
             <p>
                 Les données collectées automatiquement sont ensuite <strong>vérifiées manuellement</strong> :
-                les projets signalés comme suspects sont examinés un par un, et les visiteurs peuvent
-                proposer des corrections depuis la fiche de chaque projet. Ce travail humain —
+                les projets signalés comme suspects sont examinés un par un, les visiteurs peuvent
+                proposer des corrections depuis la fiche de chaque projet, et les inscrits peuvent
+                <Link href="/proposer-abc">proposer l'ajout d'un ABC manquant</Link>. Ce travail humain —
                 vérifications et contributions — prime toujours sur la collecte automatique :
                 il n'est jamais écrasé par une mise à jour des sources.
                 Le détail du parcours des données — collecte, anomalies, doublons, corrections —

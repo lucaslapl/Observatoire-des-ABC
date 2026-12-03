@@ -19,9 +19,9 @@ const site = computed(() => page.props.site || {});
 
             <h2>Ce que nous collectons</h2>
             <p>
-                La consultation de la carte ne nécessite aucune donnée personnelle. Les propositions de correction
-                (contribution) exigent un compte dont l'adresse email est vérifiée ; vous pouvez y ajouter un
-                commentaire si vous le souhaitez.
+                La consultation de la carte ne nécessite aucune donnée personnelle. Les propositions
+                (correction sur une fiche, ajout d'un ABC manquant) exigent un compte dont l'adresse email
+                est vérifiée ; vous pouvez y ajouter un commentaire si vous le souhaitez.
                 À des fins de modération (lutte contre le spam et les propositions malveillantes), l'adresse IP
                 et le type de navigateur (user-agent) sont enregistrées avec chaque proposition.
             </p>
