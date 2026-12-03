@@ -3,7 +3,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build && vite build --ssr",
+        "build": "node scripts/keep-previous-build.mjs --backup && vite build && vite build --ssr && node scripts/keep-previous-build.mjs --restore",
         "dev": "vite",
         "test:js": "node --test tests/js/*.test.mjs"
     },
