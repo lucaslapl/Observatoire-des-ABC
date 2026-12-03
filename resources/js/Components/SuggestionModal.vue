@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onUnmounted, reactive, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 
@@ -44,8 +44,20 @@ const s = reactive({
     type: SUGG_TYPES[props.typeInitial] ? props.typeInitial : 'statut',
     statut: 'termine', statut_date: '', annee_debut: '', annee_fin: '', source: '',
     note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false,
-    message: '', ok: false, contact: false,
+    message: '', ok: false, contact: false, publiee: false,
     communes: [], perimetre: [], perimetreCharge: false, perimetreEnCours: false, perimetreErreur: '',
+});
+
+/* Publication effective : le bouton se désactive (aucune soumission en
+   double) et le modal se referme seul après un court délai, le temps de
+   lire la confirmation — le message reste relayé aux parents. */
+let fermetureMinuteur = null;
+const fermerApresPublication = () => {
+    if (fermetureMinuteur) clearTimeout(fermetureMinuteur);
+    fermetureMinuteur = setTimeout(() => emit('fermer'), 2500);
+};
+onUnmounted(() => {
+    if (fermetureMinuteur) clearTimeout(fermetureMinuteur);
 });
 
 /* Périmètre : fourni par le parent (fiche ABC) ou chargé depuis l'API v1
@@ -177,6 +189,7 @@ const messageApplication = (type, data) => {
 };
 
 const envoyer = async () => {
+    if (s.publiee) return;
     s.message = '';
     s.ok = false;
     s.contact = false;
@@ -245,11 +258,13 @@ const envoyer = async () => {
     try {
         const resp = await axios.post('/api/contributions', body);
         s.ok = true;
+        s.publiee = true;
         s.commentaire = '';
         s.communes = [];
         s.texte = '';
         s.message = messageApplication(s.type, resp.data);
         emit('appliquee', { type: s.type, message: s.message, data: resp.data });
+        fermerApresPublication();
     } catch (err) {
         const statut = err.response?.status;
         // Commune trop éloignée du périmètre (anomalie) : le formulaire de
@@ -446,8 +461,8 @@ const envoyer = async () => {
 
             <div class="d-flex justify-content-end gap-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('fermer')">Fermer</button>
-                <button type="button" class="btn btn-sm btn-success" :disabled="s.sending" @click="envoyer()">
-                    {{ s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Publier la correction') }}
+                <button type="button" class="btn btn-sm btn-success" :disabled="s.sending || s.publiee" @click="envoyer()">
+                    {{ s.publiee ? 'Correction publiée' : (s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Publier la correction')) }}
                 </button>
             </div>
         </div>

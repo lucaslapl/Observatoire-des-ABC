@@ -75,9 +75,9 @@ const ouvrirSuggestion = (p, type) => {
 };
 const fermerSuggestion = () => { suggOuvert.value = null; };
 
-// Correction appliquée immédiatement (admin / modérateur) : bannière en
-// haut de page et rafraîchissement des lignes (le message détaillé reste
-// affiché dans le modal, qui ne se ferme pas tout seul).
+// Correction publiée immédiatement : bannière en haut de page et
+// rafraîchissement des lignes (le modal se referme seul après un court
+// délai, le temps de lire sa confirmation).
 const surAppliquee = ({ message }) => {
     fache.type = 'success';
     fache.message = message;

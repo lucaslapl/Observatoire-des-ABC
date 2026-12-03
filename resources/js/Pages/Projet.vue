@@ -39,12 +39,16 @@ const ouvrirCorrection = (type = '') => {
 
 /* Correction appliquée (admin / modérateur) : la fiche se rafraîchit.
    Un signalement validé supprime le projet : retour à la carte. */
-const surAppliquee = ({ type }) => {
+const correctionMessage = ref('');
+const surAppliquee = ({ type, message }) => {
     if (type === 'signalement_inexistant') {
         correctionOuvert.value = false;
         router.visit('/');
         return;
     }
+    // Le modal se referme seul après publication : la confirmation reste
+    // affichée sur la fiche.
+    correctionMessage.value = message || '';
     router.reload({ only: ['projet', 'patrimoine_resume'] });
 };
 
@@ -179,6 +183,10 @@ onBeforeUnmount(() => {
         />
         <div class="container py-4">
             <Breadcrumbs :items="crumbs" />
+            <div v-if="correctionMessage" class="alert alert-success py-2" role="status">
+                {{ correctionMessage }}
+                <button type="button" class="btn-close btn-close-sm float-end" aria-label="Fermer" @click="correctionMessage = ''"></button>
+            </div>
             <div class="fiche-header d-flex flex-wrap align-items-baseline gap-2 mb-3">
                 <h1 class="h3 mb-0">{{ projet.nom }}</h1>
                 <small v-if="deptBadge" class="text-muted">{{ deptBadge }}</small>
