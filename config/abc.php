@@ -93,7 +93,7 @@ return [
         'versions' => [
             'znieff' => 'extraction ZNIEFF INPN 2025 (ZIP de secours)',
             'natura' => 'Base Natura 2000 — décembre 2024',
-            'aires' => 'Inventaire des aires protégées APA-INPN — extraction juillet 2025',
+            'aires' => 'Inventaire des aires protégées ENP-PatriNat — extraction octobre 2026',
         ],
     ],
 

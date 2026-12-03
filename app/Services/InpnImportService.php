@@ -588,9 +588,13 @@ class InpnImportService
     }
 
     /**
-     * Aires protégées (APA-INPN) : attributs des GPKG. Les GPKG ne portent
-     * AUCUN code commune : la table `inpn_aires_protegees_communes` est
-     * remplie séparément par la jointure spatiale (voir ci-dessous).
+     * Aires protégées (référentiel ENP-PatriNat) : attributs des GPKG.
+     * Depuis octobre 2026 les GPKG sont au format ENP (CdENP, NomENP…),
+     * auparavant APA (id_mnhn, nom…) ; les colonnes DB conservent les noms
+     * historiques (id_mnhn…) pour ne pas toucher jointure spatiale, export
+     * ni front. Les GPKG ne portent AUCUN code commune : la table
+     * `inpn_aires_protegees_communes` est remplie séparément par la
+     * jointure spatiale (voir ci-dessous).
      *
      * @return array{aires: int, ignores: int}
      */
@@ -616,9 +620,13 @@ class InpnImportService
                 ->fetchAll(PDO::FETCH_COLUMN);
             foreach ($tables as $table) {
                 $select = $pdo->query(
-                    'SELECT id_mnhn, nom, type_espace, objectif_protection, statut,'
-                    .' superficie_ha, cd_type_milieu, lien_fiche, doc_gestion,'
-                    .' date_crea_sign, date_modif_geo FROM "'.$table.'"'
+                    'SELECT CdENP AS id_mnhn, NomENP AS nom, TypeENP AS type_espace,'
+                    .' ObjectifProtectionENP AS objectif_protection, StatutENP AS statut,'
+                    .' SurfOffENP AS superficie_ha, ENPMarin AS cd_type_milieu,'
+                    .' LienFicheENP AS lien_fiche, PresDocGestENP AS doc_gestion,'
+                    .' DateCreaENP AS date_crea_sign,'
+                    .' COALESCE(DateMajTechENP, DateMajAdmENP) AS date_modif_geo'
+                    .' FROM "'.$table.'"'
                 );
                 while ($row = $select->fetch(PDO::FETCH_ASSOC)) {
                     $id = $this->utf8($row['id_mnhn'] ?? '');
@@ -735,7 +743,7 @@ class InpnImportService
             )->fetchAll(PDO::FETCH_ASSOC);
             foreach ($layers as $layer) {
                 $select = $pdo->prepare(
-                    'SELECT id_mnhn, "'.$layer['column_name'].'" AS geom FROM "'.$layer['table_name'].'"'
+                    'SELECT CdENP AS id_mnhn, "'.$layer['column_name'].'" AS geom FROM "'.$layer['table_name'].'"'
                 );
                 $select->execute();
                 while ($row = $select->fetch(PDO::FETCH_ASSOC)) {
@@ -1035,7 +1043,8 @@ class InpnImportService
     }
 
     /**
-     * Les GPKG APA sont encodés en cp1252 : on convertit si nécessaire.
+     * Les GPKG sont encodés en cp1252 (ancien format APA) ou UTF-8
+     * (ENP) : on convertit uniquement si nécessaire.
      */
     private function utf8(?string $value): string
     {

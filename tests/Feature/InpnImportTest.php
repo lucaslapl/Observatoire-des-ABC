@@ -165,6 +165,8 @@ class InpnImportTest extends TestCase
         $this->assertTrue((bool) $aire->doc_gestion);
         $this->assertEquals(12.5, (float) $aire->superficie_ha);
         $this->assertSame('2016-11-15', $aire->date_crea_sign);
+        // DateMajTechENP absente : repli sur DateMajAdmENP
+        $this->assertSame('2018-03-02', $aire->date_modif_geo);
 
         // Sans PostGIS (SQLite en test) : skip propre, pas d'erreur
         $this->assertSame(-1, $service->jointureSpatialeAires());
@@ -312,18 +314,21 @@ class InpnImportTest extends TestCase
         $pdo = new \PDO('sqlite:'.$dir.'/sig_test.gpkg');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
         $pdo->exec('CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT)');
+        // Format GPKG ENP-PatriNat (octobre 2026) : colonnes CdENP, NomENP…,
+        // l'import les aliase vers les noms DB historiques (id_mnhn…).
         $pdo->exec('CREATE TABLE sig_test ('
-            .'fid INTEGER PRIMARY KEY, geom BLOB, id_mnhn TEXT, nom TEXT, date_crea_sign TEXT,'
-            .' date_modif_geo TEXT, lien_fiche TEXT, type_espace TEXT, objectif_protection TEXT,'
-            .' statut TEXT, superficie_ha REAL, cd_type_milieu TEXT, ref_carto_nom TEXT,'
-            .' ref_carto_version TEXT, doc_gestion TEXT)');
+            .'fid INTEGER PRIMARY KEY, geom BLOB, CdENP TEXT, NomENP TEXT, DateCreaENP TEXT,'
+            .' DateMajTechENP TEXT, DateMajAdmENP TEXT, LienFicheENP TEXT, TypeENP TEXT,'
+            .' ObjectifProtectionENP TEXT, StatutENP TEXT, SurfOffENP REAL, ENPMarin TEXT,'
+            .' PresDocGestENP TEXT)');
         $pdo->exec("INSERT INTO gpkg_contents VALUES ('sig_test', 'features')");
         $nom = mb_convert_encoding('Réserve de la Tête de Bruix', 'Windows-1252', 'UTF-8');
         $type = mb_convert_encoding('Arrêté de protection de biotope', 'Windows-1252', 'UTF-8');
-        $stmt = $pdo->prepare('INSERT INTO sig_test (id_mnhn, nom, date_crea_sign, date_modif_geo,'
-            .' type_espace, objectif_protection, statut, superficie_ha, cd_type_milieu, doc_gestion)'
-            .' VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute(['FR3800927', $nom, '2016-11-15', $type, 'Nature', null, 12.5, 'MIX', 'true']);
+        $stmt = $pdo->prepare('INSERT INTO sig_test (CdENP, NomENP, DateCreaENP, DateMajTechENP,'
+            .' DateMajAdmENP, TypeENP, ObjectifProtectionENP, StatutENP, SurfOffENP, ENPMarin,'
+            .' PresDocGestENP)'
+            .' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute(['FR3800927', $nom, '2016-11-15', null, '2018-03-02', $type, 'Nature', null, 12.5, 'MIX', 'true']);
     }
 
     // ---------------------------------------------------------------- helpers
