@@ -15,6 +15,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -76,5 +77,17 @@ class AppServiceProvider extends ServiceProvider
         foreach ([Projet::class, Commune::class, Verification::class, Contribution::class, AuditLog::class] as $model) {
             $model::observe(ApiCacheObserver::class);
         }
+
+        // FOUC au chargement : sous HTTP/2, le <link rel="preload" as="style">
+        // fait démarrer le fetch du CSS avant le parsing ; quand le parseur
+        // atteint ensuite le <link rel="stylesheet">, Chrome réutilise cette
+        // requête SANS la marquer render-blocking et peint le HTML SSR non
+        // stylé le temps du téléchargement (flash de plusieurs frames, absent
+        // en local car le SSR n'y est pas actif). Reproduit et vérifié via
+        // CDP : avec la balise = FOUC ; sans = rendu bloqué, aucun flash.
+        // Les modulepreload JS restent émis (aucun effet de ce type).
+        Vite::usePreloadTagAttributes(function ($src, $url) {
+            return str_ends_with($url, '.css') ? false : [];
+        });
     }
 }
