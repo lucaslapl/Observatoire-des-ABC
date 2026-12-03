@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import SourcesPatrimoine from '../Components/SourcesPatrimoine.vue';
 
 const props = defineProps({
     projet: { type: Object, required: true },
@@ -50,14 +51,7 @@ const jsonLd = computed(() => {
     }];
 });
 
-const versionsTexte = computed(() => {
-    const v = pat.value.versions || {};
-    const morceaux = [];
-    if (v.znieff) morceaux.push(`ZNIEFF : ${v.znieff.toLowerCase()}`);
-    if (v.natura) morceaux.push(`Natura 2000 : ${v.natura.toLowerCase()}`);
-    if (v.aires) morceaux.push(`aires protégées : ${v.aires.toLowerCase()}`);
-    return morceaux.join(', ');
-});
+const aVersions = computed(() => Object.values(pat.value.versions || {}).some(Boolean));
 
 /* Sections paginées côté serveur : la navigation d'une section conserve
    la page courante des deux autres dans l'URL (?znieff=&natura=&aires=,
@@ -133,17 +127,14 @@ const libelleTotal = (section, singulier, pluriel) => {
             <Breadcrumbs :items="crumbs" />
             <h1 class="h3 mb-2">Patrimoine écologique</h1>
             <p class="text-muted">
-                Inventaires nationaux du patrimoine naturel (<a href="https://inpn.mnhn.fr" target="_blank" rel="noopener">INPN</a>)
-                touchant les {{ pat.nb_communes }} commune(s) du périmètre de l'ABC
+                ZNIEFF, sites Natura 2000 et aires protégées touchant les {{ pat.nb_communes }} commune(s) du périmètre de l'ABC
                 <Link class="text-decoration-none" :href="`/abc/${projet.slug}`">{{ projet.nom }}</Link>.
-                <template v-if="versionsTexte">
-                    Données factuelles telles que publiées dans les référentiels ({{ versionsTexte }}).
-                </template>
                 <template v-if="projet.nb_communes_ecartees">
                     Les {{ projet.nb_communes_ecartees }} commune(s) marquée(s) « à vérifier » (écart géographique) ne sont pas comptées ici.
                 </template>
                 Méthode détaillée : <Link class="text-decoration-none" href="/methodologie">méthodologie</Link>.
             </p>
+            <SourcesPatrimoine v-if="aVersions" :versions="pat.versions" class="mb-3" />
 
             <template v-if="pat.present">
                 <section v-if="pat.znieff.total" class="mb-4" aria-label="ZNIEFF">

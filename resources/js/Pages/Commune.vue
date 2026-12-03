@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import SourcesPatrimoine from '../Components/SourcesPatrimoine.vue';
 
 const props = defineProps({
     commune: { type: Object, required: true },
@@ -136,13 +137,10 @@ const jsonLd = computed(() => {
             <template v-if="patrimoine?.present">
                 <h2 class="h5 mt-4">Patrimoine écologique référencé</h2>
                 <p class="small text-muted">
-                    Inventaires nationaux du patrimoine naturel (<a href="https://inpn.mnhn.fr" target="_blank" rel="noopener">INPN</a>)
-                    touchant la commune : informations factuelles telles que publiées dans les référentiels
-                    <template v-if="patrimoine.versions.znieff">— ZNIEFF : {{ patrimoine.versions.znieff.toLowerCase() }}</template>
-                    <template v-if="patrimoine.versions.natura">, Natura 2000 : {{ patrimoine.versions.natura.toLowerCase() }}</template>
-                    <template v-if="patrimoine.versions.aires">, aires protégées : {{ patrimoine.versions.aires.toLowerCase() }}</template>.
+                    Inventaires nationaux du patrimoine naturel touchant la commune.
                     Méthode détaillée : <Link class="text-decoration-none" href="/methodologie">méthodologie</Link>.
                 </p>
+                <SourcesPatrimoine :versions="patrimoine.versions" class="d-block mb-3" />
 
                 <div v-if="patrimoine.znieff.length" class="mb-3">
                     <h3 class="h6">ZNIEFF</h3>
