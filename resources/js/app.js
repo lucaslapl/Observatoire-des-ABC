@@ -17,12 +17,36 @@ router.on('navigate', (event) => {
     window._paq.push(['trackPageView']);
 });
 
+// Anti-FOUC : les navigations Vite injectent les CSS des chunks au moment
+// de l'import dynamique de la page. Si la feuille de style d'entrée
+// (Bootstrap, layout) n'est pas encore appliquée à ce moment-là, le
+// navigateur peut peindre la page re-rendue « brute » — seuls les chunks
+// (bandeau InfoBanner, etc.) sont stylés (flash vu en production le
+// 2026-12-03, cf. profils Firefox et captures CDP). On bloque donc
+// l'import de la page tant que les <link rel="stylesheet"> du head ne
+// sont pas chargés : les chunks ne peuvent ainsi jamais précéder la
+// feuille d'entrée. En dev (Vite injecte le CSS via JS, pas de <link>)
+// l'attente est immédiate ; en cas d'échec de chargement (404…), on
+// continue après 3 s pour ne pas laisser une page blanche.
+async function waitForEntrystyleSheet() {
+    const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
+    if (links.length === 0) {
+        return;
+    }
+    const deadline = Date.now() + 3000;
+    while (links.some((link) => !link.sheet) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+}
+
 createInertiaApp({
-    resolve: (name) =>
-        resolvePageComponent(
+    resolve: async (name) => {
+        await waitForEntrystyleSheet();
+        return resolvePageComponent(
             `./Pages/${name}.vue`,
             import.meta.glob('./Pages/**/*.vue'),
-        ),
+        );
+    },
     setup({ el, App, props, plugin }) {
         return createApp({ render: () => h(App, props) })
             .use(plugin)
