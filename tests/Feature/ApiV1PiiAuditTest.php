@@ -43,6 +43,11 @@ class ApiV1PiiAuditTest extends TestCase
         $this->contributeur = User::factory()->create([
             'name' => self::NOM_CONTRIBUTEUR,
             'email' => self::EMAIL,
+            // Le contributeur a demandé l'anonymat : aucune réponse de l'API
+            // ne doit alors porter son nom (le crédit nominatif, affiché tant
+            // que l'anonymat n'est pas demandé, est couvert par
+            // ProjetCreditContributeursTest).
+            'contributions_anonymes' => true,
         ]);
 
         $this->projet = Projet::create([

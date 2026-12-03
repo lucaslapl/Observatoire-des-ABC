@@ -140,7 +140,15 @@ class ApiV1JournalTest extends TestCase
             'source' => 'data.gouv',
         ]);
 
-        $user = User::factory()->create(['name' => 'Jeanne Dupont', 'email' => 'jeanne@example.org']);
+        // Contributeur ayant demandé l'anonymat : la fiche ne doit porter
+        // son nom nulle part, ni dans l'historique ni dans le crédit des
+        // corrections (le crédit nominatif, opt-out, est couvert par
+        // ProjetCreditContributeursTest).
+        $user = User::factory()->create([
+            'name' => 'Jeanne Dupont',
+            'email' => 'jeanne@example.org',
+            'contributions_anonymes' => true,
+        ]);
         $contribution = Contribution::create([
             'projet_id' => $projet->id,
             'user_id' => $user->id,
@@ -158,7 +166,9 @@ class ApiV1JournalTest extends TestCase
         $historique = $response->json('data.historique');
         $this->assertSame("les contributeurs de l'Observatoire des ABC", $historique[1]['auteur']);
         $this->assertSame("l'équipe de l'Observatoire des ABC", $historique[0]['auteur']);
+        $this->assertSame(['un contributeur anonyme'], $response->json('data.contributeurs'));
         $this->assertStringNotContainsString('Jeanne Dupont', $response->getContent());
+        $this->assertStringNotContainsString('jeanne@example.org', $response->getContent());
     }
 
     private function journalise(string $action, ?array $apres, string $quand, ?int $contributionId = null, ?string $parAdmin = null): AuditLog
