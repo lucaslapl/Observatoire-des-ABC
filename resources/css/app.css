@@ -2,6 +2,13 @@
 @import 'bootstrap-icons/font/bootstrap-icons.css';
 @import 'leaflet/dist/leaflet.css';
 
+/* Anti-FOUC : révèle #app (masqué par le style inline de app.blade.php)
+   au moment exact où cette feuille s'applique. Si le navigateur peint
+   avant l'arrivée du CSS, l'écran reste blanc au lieu d'afficher le
+   HTML SSR sans style. Ne rien écrire d'autre sur `#app` en
+   `visibility` — l'ordre avec la règle inline est ce qui fait le cloak. */
+#app { visibility: visible; }
+
 /* Modals de correction / verdict / fusion (page /verify, composant
    SuggestionModal sur la fiche d'un ABC) : overlay plein écran. */
 .sugg-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1080; display: flex; align-items: flex-start; justify-content: center; padding: 3rem 1rem; overflow-y: auto; }
