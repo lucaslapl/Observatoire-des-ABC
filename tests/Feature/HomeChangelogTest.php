@@ -173,6 +173,74 @@ class HomeChangelogTest extends TestCase
         );
     }
 
+    public function test_home_journal_resout_une_contribution_modifiee_vers_son_projet(): void
+    {
+        $projet = $this->projet('abc-modifie', 'ABC Modifié');
+        $user = User::create(['name' => 'Jane Doe', 'email' => 'jane2@example.fr', 'password' => 'x']);
+
+        $contribution = Contribution::create([
+            'projet_id' => $projet->id,
+            'user_id' => $user->id,
+            'type' => 'note',
+            'payload_json' => json_encode(['note' => 'note initiale']),
+            'statut' => 'validee',
+        ]);
+
+        // Format de l'action « modifiee » : projet_id au premier niveau,
+        // état de vérification imbriqué sous « verification ».
+        $this->journalise('modifiee', [
+            'projet_id' => $projet->id,
+            'payload' => ['note' => 'note corrigée'],
+            'verification' => ['etat' => 'a_verifier', 'note' => 'note corrigée', 'lien' => null],
+        ], [
+            'projet_id' => $projet->id,
+            'payload' => ['note' => 'note initiale'],
+            'verification' => ['etat' => 'a_verifier', 'note' => 'note initiale', 'lien' => null],
+        ], contributionId: $contribution->id, quand: '2026-12-05 10:00:00');
+
+        $this->get('/')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->has('journal.items', 1)
+                ->where('journal.items.0.label', 'Correction modifiée par la modération')
+                ->where('journal.items.0.projet_nom', $projet->nom)
+                ->where('journal.items.0.projet_slug', $projet->slug)
+        );
+    }
+
+    /**
+     * Régression : une entrée « modifiee » au format hérité (état imbriqué
+     * sous la clé « projet », sans projet_id au premier niveau) faisait
+     * remonter un tableau depuis projetIdOf (TypeError ?string attendu).
+     * La résolution doit retomber sur la contribution liée, sans erreur.
+     */
+    public function test_home_journal_survit_a_une_entree_modifiee_au_format_heritage(): void
+    {
+        $projet = $this->projet('abc-heritage', 'ABC Héritage');
+        $user = User::create(['name' => 'Jane Doe', 'email' => 'jane3@example.fr', 'password' => 'x']);
+
+        $contribution = Contribution::create([
+            'projet_id' => $projet->id,
+            'user_id' => $user->id,
+            'type' => 'note',
+            'payload_json' => json_encode(['note' => 'note']),
+            'statut' => 'validee',
+        ]);
+
+        $this->journalise('modifiee', [
+            'payload' => ['note' => 'corrigée'],
+            'projet' => ['etat' => 'a_verifier', 'note' => 'corrigée', 'lien' => null],
+        ], [
+            'payload' => ['note' => 'initiale'],
+            'projet' => ['etat' => 'a_verifier', 'note' => 'initiale', 'lien' => null],
+        ], contributionId: $contribution->id, quand: '2026-12-05 10:00:00');
+
+        $this->get('/')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->has('journal.items', 1)
+                ->where('journal.items.0.label', 'Correction modifiée par la modération')
+                ->where('journal.items.0.projet_nom', $projet->nom)
+                ->where('journal.items.0.projet_slug', $projet->slug)
+        );
+    }
+
     public function test_home_journal_n_expose_pas_les_emails(): void
     {
         $log = AuditLog::create([

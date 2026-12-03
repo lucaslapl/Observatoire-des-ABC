@@ -19,6 +19,12 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Les tests tournent en root dans le conteneur alors que le site
+             est servi par php-fpm (www-data) : écrire laravel.log depuis
+             PHPUnit rendrait le fichier propriétaire de root et bloquerait
+             toute journalisation du site (UnexpectedValueException
+             StreamHandler). Les logs de tests partent sur stderr. -->
+        <env name="LOG_CHANNEL" value="stderr"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

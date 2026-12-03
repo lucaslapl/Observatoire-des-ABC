@@ -315,11 +315,18 @@ class ChangelogService
         $apres = json_decode($row->apres ?? 'null', true) ?: [];
         $avant = json_decode($row->avant ?? 'null', true) ?: [];
 
-        return $apres['projet_id']
+        $id = $apres['projet_id']
             ?? $apres['canonique']['id']
             ?? $avant['projet_id']
             ?? $avant['projet']
-            ?? ($row->contribution_id ? $contributions->get($row->contribution_id)?->projet_id : null);
+            ?? null;
+
+        // Certains formats d'audit (action « modifiee ») portent des
+        // sous-objets sous des clés voisines : seul un identifiant
+        // réellement sous forme de chaîne est retenu, sinon on retombe
+        // sur la contribution liée.
+        return is_string($id) ? $id
+            : ($row->contribution_id ? $contributions->get($row->contribution_id)?->projet_id : null);
     }
 
     private function label(string $action, array $apres, ?string $typeContribution): string

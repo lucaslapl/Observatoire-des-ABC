@@ -256,8 +256,22 @@ class ContributionService
         AuditLog::create([
             'contribution_id' => $id,
             'action' => 'modifiee',
-            'avant' => json_encode(['payload' => $ancienPayload, 'projet' => $avant]),
-            'apres' => json_encode(['payload' => $payload, 'projet' => $apres]),
+            // projet_id au premier niveau : le journal public résout la
+            // fiche concernée même si la contribution venait à être
+            // détachée ; l'état de vérification est imbriqué sous
+            // « verification » pour ne jamais entrer en collision avec
+            // les clés « projet* » que projetIdOf interprète comme des
+            // identifiants.
+            'avant' => json_encode([
+                'projet_id' => (string) $c->projet_id,
+                'payload' => $ancienPayload,
+                'verification' => $avant,
+            ]),
+            'apres' => json_encode([
+                'projet_id' => (string) $c->projet_id,
+                'payload' => $payload,
+                'verification' => $apres,
+            ]),
             'par_admin' => $admin,
         ]);
 
