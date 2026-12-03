@@ -20,7 +20,7 @@ const statCards = computed(() => {
         { label: 'Estimés terminés', value: m.countEstimes ?? 0 },
         { label: 'Vérifiés', value: m.countVerifies ?? 0 },
         { label: 'Anomalies', value: m.countAnomalies ?? 0 },
-        { label: 'Contributions à modérer', value: m.countContributionsEnAttente ?? 0 },
+        { label: 'Contributions publiées (7 j)', value: m.countContributions7j ?? 0 },
     ];
 });
 

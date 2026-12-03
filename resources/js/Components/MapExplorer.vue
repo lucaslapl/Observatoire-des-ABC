@@ -37,7 +37,6 @@ const regionOptions = ref([]);
 const yearOptions = ref([]);
 const counts = reactive({ en_cours: 0, a_venir: 0, termine: 0, inconnu: 0, projets: 0, verif: 0, estime: 0, pt: 0, pec: 0, stale: 0, ano: 0 });
 const countLine = ref('chargement…');
-const suggBadge = ref(0);
 const legendRetracted = ref(false);
 const tileOpen = ref(false);
 const exportOpen = ref(false);
@@ -566,14 +565,16 @@ onMounted(async () => {
     counts.pec = m.countPotentiellementEnCours || 0;
     counts.stale = m.countDonnees2022 || 0;
     counts.ano = m.countAnomalies || 0;
-    suggBadge.value = m.countContributionsEnAttente || 0;
-
     loadData();
 });
 
 async function loadData() {
     try {
-        const r = await axios.get('/api/abc.geojson');
+        // Revalidation systématique de l'ETag : la publication étant
+        // immédiate (modération a posteriori), la carte doit refléter les
+        // créations/suppressions de fiches dès son chargement — le 304 est
+        // gratuit quand rien n'a changé.
+        const r = await axios.get('/api/abc.geojson', { headers: { 'Cache-Control': 'no-cache' } });
         all = r.data.features;
         allProjs = new Set(all.map(f => f.properties.projet_id));
         regionOptions.value = [...new Set(all.map(f => f.properties.region).filter(Boolean))].sort();
@@ -700,7 +701,6 @@ onBeforeUnmount(() => {
                 <a class="map-sidebar-btn" href="/verify" title="Liste des projets à vérifier">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                     <span class="tip">Vérifier</span>
-                    <span v-if="suggBadge" class="map-sidebar-badge">{{ suggBadge }}</span>
                 </a>
                 <button class="map-sidebar-btn" :class="{ active: cvdMode }" :aria-pressed="cvdMode ? 'true' : 'false'" title="Couleurs renforcées pour les personnes daltoniennes (palette Okabe-Ito). Préférence mémorisée sur cet appareil." @click.stop="onCvdToggle">
                     <i class="bi bi-universal-access" aria-hidden="true"></i>
@@ -822,12 +822,6 @@ onBeforeUnmount(() => {
 .map-sidebar-btn:hover { background: #fff; color: #111827; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
 .map-sidebar-btn.active { background: #2d6a4f; color: #fff; }
 .map-sidebar-btn.active:hover { background: #2d6a4f; color: #fff; }
-.map-sidebar-badge {
-    position: absolute; top: -4px; right: -4px;
-    min-width: 16px; height: 16px; padding: 0 4px;
-    border-radius: 8px; background: #dc2626; color: #fff;
-    font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
-}
 .map-sidebar-btn .tip {
     position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
     white-space: nowrap; background: #1f2937; color: #fff;

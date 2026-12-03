@@ -57,7 +57,12 @@ class StatsService
                     ->whereNotNull('lat')
                     ->where(fn ($q2) => $q2->where('lon', '!=', 0)->orWhere('lat', '!=', 0)))
                 ->count(),
-            'countContributionsEnAttente' => Contribution::where('statut', 'en_attente')->count(),
+            // Publications directes (modération a posteriori) : activité
+            // de contribution sur les 7 derniers jours.
+            'countContributions7j' => Contribution::query()
+                ->where('statut', 'validee')
+                ->where('created_at', '>=', now()->subDays(7))
+                ->count(),
         ];
     }
 
