@@ -5,7 +5,6 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -42,8 +41,16 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
         ]);
+        // Le middleware AddLinkHeadersForPreloadedAssets est volontairement
+        // ABSENT : sous HTTP/2, son en-tête `Link: <…css>; rel="preload"`
+        // fait démarrer le fetch du CSS avant le parsing, et Chrome réutilise
+        // cette requête pour le `<link rel="stylesheet">` SANS la marquer
+        // render-blocking → le HTML SSR est peint non stylé le temps du
+        // téléchargement (FOUC, plusieurs frames visibles). Le `<link
+        // rel="preload" as="style">` en balise, émis par @vite, suffit à
+        // démarrer le fetch tôt sans perdre le blocage du rendu (FOUC
+        // reproduit et vérifié au CDP).
 
         // Invités → /login ; utilisateurs connectés visitant une page
         // « guest » (login, register…) → /admin ou /profil selon le rôle.
