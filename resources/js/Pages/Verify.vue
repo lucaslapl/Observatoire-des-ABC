@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
+import SuggestionModal from '../Components/SuggestionModal.vue';
 
 const props = defineProps({
     projets: { type: Array, default: () => [] },
@@ -52,20 +53,6 @@ const MOTIF_CLS = {
     'anomalie': 'anomalie',
 };
 
-const SUGG_TYPES = {
-    statut: 'Statut du projet',
-    date_debut: 'Années de début / fin',
-    note: 'Note',
-    lien: 'Lien (URL)',
-    autre: 'Autre information',
-};
-const SUGG_HELP = {
-    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir…).",
-    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin, le statut et la source sont optionnels. Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »).",
-    note: 'Proposez la note qui devrait remplacer celle affichée.',
-    lien: "Indiquez l'URL de la page officielle du projet (actuelle ou plus récente).",
-    autre: 'Décrivez la correction à apporter (nom, structure porteuse, communes…).',
-};
 const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir' };
 // Statut constaté choisi avec un verdict « confirme_date » → verdict de statut
 // enregistré (même mapping que le backend, cf. StatusService).
@@ -78,18 +65,24 @@ const sQ = ref('');
 const forms = reactive({});
 const form = (p) => forms[p.id] || (forms[p.id] = { etat: p.etat, statut: '', note: p.note || '', lien: p.lien || '', annee_debut: p.annee_debut || '', annee_fin: p.annee_fin || '' });
 
-const suggs = reactive({});
-const sugg = (p) => suggs[p.id] || (suggs[p.id] = {
-    type: 'statut', statut: 'termine', statut_date: '', annee_debut: '', annee_fin: '', source: '',
-    note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false, message: '', ok: false,
-});
-
-// Modal de suggestion : un seul projet à la fois, l'utilisateur se concentre
-// sur la correction qu'il veut apporter.
+// Modal de suggestion (composant SuggestionModal) : un seul projet à la
+// fois, l'utilisateur se concentre sur la correction qu'il veut apporter.
 const suggOuvert = ref(null);
-const ouvrirSuggestion = (p) => { suggOuvert.value = p; };
+const suggTypeInitial = ref('');
+const ouvrirSuggestion = (p, type) => {
+    suggOuvert.value = p;
+    suggTypeInitial.value = type || '';
+};
 const fermerSuggestion = () => { suggOuvert.value = null; };
-const suggActif = computed(() => suggOuvert.value ? sugg(suggOuvert.value) : null);
+
+// Correction appliquée immédiatement (admin / modérateur) : bannière en
+// haut de page et rafraîchissement des lignes (le message détaillé reste
+// affiché dans le modal, qui ne se ferme pas tout seul).
+const surAppliquee = ({ message }) => {
+    fache.type = 'success';
+    fache.message = message;
+    router.reload({ only: ['projets', 'compteurs'] });
+};
 
 // Arrivée depuis la carte (popup « Signaler une correction ») : le projet
 // ciblé est passé en paramètre d'URL — on affiche sa ligne et, si
@@ -107,7 +100,7 @@ onMounted(async () => {
     await nextTick();
     document.querySelector(`tr[data-projet-id="${CSS.escape(p.id)}"]`)
         ?.scrollIntoView({ block: 'center' });
-    if (user.value && user.value.email_verifie) ouvrirSuggestion(p);
+    if (user.value && user.value.email_verifie) ouvrirSuggestion(p, new URLSearchParams(window.location.search).get('type'));
 });
 
 // Modal de verdict (admin / modérateur), même principe.
@@ -323,65 +316,6 @@ const save = async (p, f) => {
     }
 };
 
-const sendSuggestion = async (p) => {
-    const s = sugg(p);
-    s.message = '';
-    s.ok = false;
-    if (!s.accepte) {
-        s.message = "Acceptez la publication de votre contribution sous Licence Ouverte 2.0 pour l'envoyer.";
-        return;
-    }
-    const body = { projet_id: p.id, type: s.type, accepte_licence: true };
-    if (s.commentaire) body.commentaire = s.commentaire;
-    if (s.type === 'statut') body.statut_suggere = s.statut;
-    if (s.type === 'date_debut') {
-        const an = Number(s.annee_debut);
-        if (!an) {
-            s.message = "Veuillez renseigner au moins l'année de début.";
-            return;
-        }
-        body.annee_debut_suggeree = an;
-        const fin = Number(s.annee_fin);
-        if (fin) body.annee_fin_suggeree = fin;
-        if (s.source) body.source = s.source;
-        if (s.statut_date) body.statut_suggere = s.statut_date;
-    }
-    if (s.type === 'note') body.note = s.note;
-    if (s.type === 'lien') body.lien = s.lien;
-    if (s.type === 'autre') {
-        if (!s.texte.trim()) {
-            s.message = 'Décrivez la correction à apporter.';
-            return;
-        }
-        body.texte = s.texte;
-    }
-    s.sending = true;
-    try {
-        const resp = await axios.post('/api/contributions', body);
-        s.ok = true;
-        s.commentaire = '';
-        if (resp.data?.auto_validee) {
-            s.message = 'Correction appliquée immédiatement (admin / modérateur).';
-            fermerSuggestion();
-            fache.type = 'success';
-            fache.message = 'Correction appliquée au projet.';
-            router.reload({ only: ['projets', 'compteurs'] });
-        } else {
-            s.message = 'Merci, suggestion envoyée : elle sera examinée par un administrateur avant application.';
-        }
-    } catch (err) {
-        const statut = err.response?.status;
-        if (statut === 401) {
-            s.message = 'Connexion requise : seuls les membres inscrits peuvent suggérer une correction.';
-        } else if (statut === 403) {
-            s.message = 'Vérifiez votre adresse email (lien reçu par mail) pour pouvoir envoyer une suggestion.';
-        } else {
-            s.message = 'Erreur : ' + (err.response?.data?.error || err.message);
-        }
-    } finally {
-        s.sending = false;
-    }
-};
 </script>
 
 <template>
@@ -401,7 +335,7 @@ const sendSuggestion = async (p) => {
                 elle sera examinée par un administrateur avant application.
             </div>
 
-            <div v-if="fache.message" class="alert alert-{{ fache.type }} alert-dismissible fade show pb-2 pt-2" role="alert">
+            <div v-if="fache.message" class="alert alert-dismissible fade show pb-2 pt-2" :class="'alert-' + (fache.type || 'info')" role="alert">
                 {{ fache.message }}
                 <a v-if="fache.login" href="/login" class="btn btn-sm btn-dark ms-2">Se connecter</a>
                 <button type="button" class="btn-close" @click="fache.message = ''"></button>
@@ -762,110 +696,14 @@ const sendSuggestion = async (p) => {
                 </div>
             </div>
 
-            <div v-if="suggOuvert" class="sugg-backdrop" @click.self="fermerSuggestion">
-                <div class="sugg-modal" role="dialog" aria-modal="true" aria-labelledby="sugg-titre" tabindex="-1" @keydown.esc="fermerSuggestion">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div>
-                            <h2 id="sugg-titre" class="h6 mb-1">{{ peutTrancher ? 'Appliquer une correction' : 'Suggérer une correction' }}</h2>
-                            <div class="small text-muted">
-                                <span class="nom">{{ suggOuvert.nom }}</span>
-                                <span v-if="suggOuvert.structure_porteuse"> · {{ suggOuvert.structure_porteuse }}</span>
-                            </div>
-                        </div>
-                        <button type="button" class="btn-close" aria-label="Fermer" @click="fermerSuggestion"></button>
-                    </div>
-
-                    <p class="small text-muted mb-3">
-                        Choisissez le type de correction, puis détaillez-la.
-                        <template v-if="peutTrancher">
-                            En tant qu'administrateur ou modérateur, elle sera appliquée immédiatement au projet,
-                            avec trace d'audit (réversible depuis le panneau d'administration).
-                        </template>
-                        <template v-else>
-                            La suggestion sera examinée par un administrateur avant d'être appliquée.
-                        </template>
-                    </p>
-
-                    <div class="mb-2">
-                        <div class="row g-2">
-                            <div v-for="(label, k) in SUGG_TYPES" :key="k" class="col-6 col-lg-4">
-                                <label class="sugg-type" :class="{ actif: suggActif.type === k }">
-                                    <input type="radio" class="d-none" :value="k" v-model="suggActif.type" />
-                                    {{ label }}
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="small text-muted mb-3">{{ SUGG_HELP[suggActif.type] }}</div>
-
-                    <div v-if="suggActif.type === 'statut'" class="mb-3">
-                        <label class="form-label small mb-1">Statut constaté</label>
-                        <select class="form-select" v-model="suggActif.statut">
-                            <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
-                        </select>
-                    </div>
-                    <template v-if="suggActif.type === 'date_debut'">
-                        <div class="d-flex gap-2 mb-3">
-                            <div class="flex-fill">
-                                <label class="form-label small mb-1">Année de début <span class="text-danger">*</span></label>
-                                <input type="number" min="1990" max="2040" class="form-control" placeholder="Ex. 2023" v-model="suggActif.annee_debut" />
-                            </div>
-                            <div class="flex-fill">
-                                <label class="form-label small mb-1">Année de fin <span class="text-muted">(optionnelle)</span></label>
-                                <input type="number" min="1990" max="2040" class="form-control" v-model="suggActif.annee_fin" />
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small mb-1">Source <span class="text-muted">(page confirmant les dates, optionnelle)</span></label>
-                            <input type="text" class="form-control" placeholder="https://…" v-model="suggActif.source" />
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small mb-1">Statut constaté <span class="text-muted">(optionnel)</span></label>
-                            <select class="form-select" v-model="suggActif.statut_date">
-                                <option value="">Laisser le statut calculé automatiquement</option>
-                                <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
-                            </select>
-                        </div>
-                    </template>
-                    <div v-if="suggActif.type === 'note'" class="mb-3">
-                        <label class="form-label small mb-1">Note proposée</label>
-                        <textarea class="form-control" rows="3" placeholder="Texte qui devrait remplacer la note actuelle" v-model="suggActif.note"></textarea>
-                    </div>
-                    <div v-if="suggActif.type === 'lien'" class="mb-3">
-                        <label class="form-label small mb-1">URL du projet</label>
-                        <input type="text" class="form-control" placeholder="https://…" v-model="suggActif.lien" />
-                    </div>
-                    <div v-if="suggActif.type === 'autre'" class="mb-3">
-                        <label class="form-label small mb-1">Correction à apporter <span class="text-danger">*</span></label>
-                        <textarea class="form-control" rows="3" placeholder="Décrivez la correction (nom, structure porteuse, communes…)" v-model="suggActif.texte"></textarea>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small mb-1">Commentaire pour la modération <span class="text-muted">(optionnel)</span></label>
-                        <input type="text" class="form-control" placeholder="Contexte utile à l'administrateur qui examinera la suggestion" v-model="suggActif.commentaire" />
-                    </div>
-
-                    <div class="form-check small mb-3">
-                        <input class="form-check-input" type="checkbox" id="sugg-licence" v-model="suggActif.accepte" />
-                        <label class="form-check-label" for="sugg-licence">
-                            J'accepte que ma contribution soit publiée et réutilisée librement (y compris
-                            via l'API publique) sous
-                            <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
-                            créditée collectivement (« les contributeurs de l'Observatoire des ABC »),
-                            sans mention nominative.
-                        </label>
-                    </div>
-
-                    <div v-if="suggActif.message" class="small mb-2" :class="suggActif.ok ? 'text-success' : 'text-danger'">{{ suggActif.message }}</div>
-
-                    <div class="d-flex justify-content-end gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="fermerSuggestion">Fermer</button>
-                        <button type="button" class="btn btn-sm btn-success" :disabled="suggActif.sending" @click="sendSuggestion(suggOuvert)">
-                            {{ suggActif.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Envoyer la suggestion') }}
-                        </button>
-                    </div>
-                </div>
-            </div>
+            <SuggestionModal
+                v-if="suggOuvert"
+                :projet="suggOuvert"
+                :peut-trancher="peutTrancher"
+                :type-initial="suggTypeInitial"
+                @fermer="fermerSuggestion"
+                @appliquee="surAppliquee"
+            />
         </div>
     </Layout>
 </template>
@@ -885,13 +723,7 @@ const sendSuggestion = async (p) => {
 .sub { color: #64748b; font-size: 12px; }
 .communes { max-width: 240px; white-space: normal; word-break: break-word; }
 .saved { font-size: 11px; color: #1b5e20; white-space: nowrap; }
-.sugg-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1080; display: flex; align-items: flex-start; justify-content: center; padding: 3rem 1rem; overflow-y: auto; }
-.sugg-modal { background: #fff; border-radius: 0.75rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25); max-width: 580px; width: 100%; padding: 1.25rem; }
-.sugg-type { display: block; border: 1px solid #dee2e6; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-size: 13px; cursor: pointer; }
-.sugg-type:hover { border-color: #14532d; }
-.sugg-type.actif { border-color: #14532d; background: #f0fdf4; color: #14532d; font-weight: 600; }
-.sugg-projet { display: flex; align-items: flex-start; gap: 8px; border: 1px solid #dee2e6; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-size: 13px; cursor: pointer; margin-bottom: 4px; }
-.sugg-projet:hover { border-color: #14532d; }
-.sugg-projet.actif { border-color: #14532d; background: #f0fdf4; }
+/* Styles .sugg-* (backdrop, modal, type) : globaux dans resources/css/app.css,
+   partagés avec le composant SuggestionModal (fiche ABC). */
 .foot { font-size: 12px; color: #64748b; margin-top: 16px; line-height: 1.6; }
 </style>

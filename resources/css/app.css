@@ -2,6 +2,17 @@
 @import 'bootstrap-icons/font/bootstrap-icons.css';
 @import 'leaflet/dist/leaflet.css';
 
+/* Modals de correction / verdict / fusion (page /verify, composant
+   SuggestionModal sur la fiche d'un ABC) : overlay plein écran. */
+.sugg-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1080; display: flex; align-items: flex-start; justify-content: center; padding: 3rem 1rem; overflow-y: auto; }
+.sugg-modal { background: #fff; border-radius: 0.75rem; box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.25); max-width: 580px; width: 100%; padding: 1.25rem; }
+.sugg-type { display: block; border: 1px solid #dee2e6; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-size: 13px; cursor: pointer; }
+.sugg-type:hover { border-color: #14532d; }
+.sugg-type.actif { border-color: #14532d; background: #f0fdf4; color: #14532d; font-weight: 600; }
+.sugg-projet { display: flex; align-items: flex-start; gap: 8px; border: 1px solid #dee2e6; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-size: 13px; cursor: pointer; margin-bottom: 4px; }
+.sugg-projet:hover { border-color: #14532d; }
+.sugg-projet.actif { border-color: #14532d; background: #f0fdf4; }
+
 /* Pages documentaires : à propos, méthodologie, mentions légales, confidentialité */
 .doc-content h2 {
     font-weight: 700;

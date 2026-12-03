@@ -62,3 +62,21 @@ test('payloadLines : proposition d\'ABC manquant (communes, structure porteuse)'
     ]);
 });
 
+test('payloadLines : retrait de communes (codes) et signalement (texte)', () => {
+    assert.deepEqual(payloadLines({ codes: ['34281', '34330'] }), [
+        { label: 'Communes à retirer', value: '34281, 34330' },
+    ]);
+    assert.deepEqual(payloadLines({ codes: [] }), []);
+});
+
+test('payloadLines : ajout de communes (meme ligne que nouveau_projet)', () => {
+    const lines = payloadLines({
+        communes: [{ code: '34330', nom: 'Causse-de-la-Selle' }],
+        texte: 'Commune du même EPCI',
+    });
+    assert.deepEqual(lines, [
+        { label: 'Communes', value: 'Causse-de-la-Selle (34330)' },
+        { label: 'Texte', value: 'Commune du même EPCI' },
+    ]);
+});
+

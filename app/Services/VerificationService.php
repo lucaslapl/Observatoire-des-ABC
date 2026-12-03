@@ -108,6 +108,9 @@ class VerificationService
                 'source' => $p->source,
                 'motifs' => $motifs,
                 'communes' => $communesStr,
+                // Périmètre minimal d'un ABC : une seule commune ne peut pas
+                // être retirée, le front masque la suggestion correspondante.
+                'nb_communes' => $list->count(),
                 'departements' => $departements->implode(', '),
                 'requete' => $requete,
                 'etat' => $p->etat ?? 'a_verifier',

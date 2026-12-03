@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm, usePage } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 
@@ -129,6 +129,10 @@ const submit = () => {
                         </span>
                     </div>
                     <div v-if="form.errors.communes" class="text-danger small mt-1">{{ form.errors.communes }}</div>
+                    <div v-if="form.errors.communes" class="small mt-1">
+                        Une commune refusée mais réellement concernée ? Décrivez le territoire via le
+                        <Link href="/contact">formulaire de contact</Link> : un administrateur l'étudiera.
+                    </div>
                     <p class="form-text small">
                         Une seule commune pour un ABC communal, plusieurs pour un ABC intercommunal.
                     </p>

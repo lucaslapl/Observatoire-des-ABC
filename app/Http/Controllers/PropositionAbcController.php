@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Contribution;
 use App\Models\Projet;
+use App\Services\AnomalyService;
 use App\Services\ContributionService;
+use App\Services\GeocodeService;
 use App\Services\ProjectIdService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +28,7 @@ class PropositionAbcController extends Controller
         return Inertia::render('ProposerAbc');
     }
 
-    public function store(Request $request, ProjectIdService $ids): RedirectResponse
+    public function store(Request $request, ProjectIdService $ids, GeocodeService $geocode, AnomalyService $anomalies): RedirectResponse
     {
         $validated = $request->validate([
             'nom' => ['required', 'string', 'min:5', 'max:300'],
@@ -77,6 +79,35 @@ class PropositionAbcController extends Controller
             throw ValidationException::withMessages([
                 'nom' => ['Vous avez déjà '.ContributionService::MAX_PROPOSITIONS_EN_ATTENTE.
                     ' propositions en attente de modération : elles seront traitées avant de pouvoir en déposer d\'autres.'],
+            ]);
+        }
+
+        // Cohérence géographique des communes proposées (même seuil que la
+        // détection d'anomalie du collect) : une commune très éloignée des
+        // autres est presque toujours un homonyme mal choisi (même nom,
+        // autre département). Les communes non géocodables ne sont pas
+        // jugées : le prochain collect les géocodera.
+        $points = [];
+        $noms = [];
+        foreach ($validated['communes'] as $commune) {
+            $detail = $geocode->communeDetail((string) $commune['code']);
+            if ($detail === null || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)) {
+                continue;
+            }
+            $points[] = ['lat' => (float) $detail['lat'], 'lon' => (float) $detail['lon']];
+            $noms[] = ($detail['nom'] ?? $commune['nom'] ?? $commune['code'])." ({$commune['code']})";
+        }
+        $hors = $anomalies->outliersParmiPoints($points);
+        if ($hors !== []) {
+            $details = [];
+            foreach ($hors as $i => $km) {
+                $details[] = "{$noms[$i]} à environ {$km} km des autres communes proposées";
+            }
+            throw ValidationException::withMessages([
+                'communes' => ['Ajout impossible : '.implode(' ; ', $details)
+                    .'. Une commune aussi éloignée est presque toujours un homonyme mal choisi '
+                    ."(même nom, autre département). Si l'ABC couvre réellement un aussi vaste territoire, "
+                    .'décrivez-le via le formulaire de contact : un administrateur l\'étudiera.'],
             ]);
         }
 

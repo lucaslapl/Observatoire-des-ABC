@@ -1,0 +1,445 @@
+<script setup>
+import { computed, reactive, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import axios from 'axios';
+
+/*
+ * Modal de correction d'un ABC (suggestion contributeur ou application
+ * directe admin / modérateur). Utilisé par la worklist /verify (périmètre
+ * chargé via l'API v1) et par la fiche d'un ABC (périmètre fourni par le
+ * parent, aucune requête) : on reste sur la page courante.
+ */
+const props = defineProps({
+    // { id, nom, structure_porteuse?, nb_communes?, communes? }
+    projet: { type: Object, required: true },
+    peutTrancher: { type: Boolean, default: false },
+    typeInitial: { type: String, default: '' },
+});
+
+const emit = defineEmits(['fermer', 'appliquee']);
+
+const SUGG_TYPES = {
+    statut: 'Statut du projet',
+    date_debut: 'Années de début / fin',
+    note: 'Note',
+    lien: 'Lien (URL)',
+    commune_ajout: 'Ajouter une commune',
+    commune_retrait: 'Retirer une commune',
+    signalement_inexistant: "Cet ABC n'existe pas",
+    autre: 'Autre information',
+};
+const SUGG_HELP = {
+    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir…).",
+    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin, le statut et la source sont optionnels. Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »).",
+    note: 'Proposez la note qui devrait remplacer celle affichée.',
+    lien: "Indiquez l'URL de la page officielle du projet (actuelle ou plus récente).",
+    commune_ajout: "Une commune manque au périmètre de cet ABC (souvent le cas d'un ABC proposé par un contributeur) : recherchez-la par nom, elle sera ajoutée à la validation. Une commune déjà rattachée est ignorée, une commune trop éloignée du périmètre est refusée (anomalie).",
+    commune_retrait: "Une commune est rattachée à tort à cet ABC : cochez-la dans la liste du périmètre ci-dessous pour la retirer. Seules les communes réellement rattachées au projet sont proposées.",
+    signalement_inexistant: "Cet ABC est un doublon, une invention ou une ligne erronée d'un fichier officiel : à la validation, le projet disparaît de l'Observatoire (exclu du prochain collect s'il vient d'une source officielle). Justifiez : la modération vérifie avant toute suppression.",
+    autre: 'Décrivez la correction à apporter (nom, structure porteuse, communes…).',
+};
+const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir' };
+
+const s = reactive({
+    type: SUGG_TYPES[props.typeInitial] ? props.typeInitial : 'statut',
+    statut: 'termine', statut_date: '', annee_debut: '', annee_fin: '', source: '',
+    note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false,
+    message: '', ok: false, contact: false,
+    communes: [], perimetre: [], perimetreCharge: false, perimetreEnCours: false, perimetreErreur: '',
+});
+
+/* Périmètre : fourni par le parent (fiche ABC) ou chargé depuis l'API v1
+   (worklist /verify), avec timeout et message d'erreur concret — le
+   chargement ne reste jamais bloqué. */
+if (Array.isArray(props.projet.communes) && props.projet.communes.length > 0) {
+    s.perimetre = props.projet.communes;
+    s.perimetreCharge = true;
+}
+
+const chargerPerimetre = async () => {
+    if (s.perimetreCharge || s.perimetreEnCours) return;
+    s.perimetreErreur = '';
+    s.perimetreEnCours = true;
+    try {
+        const r = await axios.get(`/api/v1/projets/${encodeURIComponent(props.projet.id)}`, { timeout: 15000 });
+        s.perimetre = Array.isArray(r.data?.data?.communes) ? r.data.data.communes : [];
+        s.perimetreCharge = true;
+        if (s.perimetre.length === 0) {
+            s.perimetreErreur = 'Aucune commune ne semble rattachée à ce projet.';
+        }
+    } catch (err) {
+        s.perimetreErreur = 'Impossible de charger les communes du projet : '
+            + (err?.response?.data?.message || err?.message || 'erreur réseau')
+            + '. Vous pouvez réessayer.';
+    } finally {
+        s.perimetreEnCours = false;
+    }
+};
+
+if (s.type === 'commune_retrait') chargerPerimetre();
+
+/* Recherche de communes (geo.api.gouv.fr) pour l'ajout au périmètre. */
+const communeRecherche = ref('');
+const communeResultats = ref([]);
+const communeEnCours = ref(false);
+let communeMinuteur = null;
+
+const chercherCommune = () => {
+    const q = communeRecherche.value.trim();
+    if (q.length < 3) {
+        communeResultats.value = [];
+        return;
+    }
+    clearTimeout(communeMinuteur);
+    communeMinuteur = setTimeout(async () => {
+        communeEnCours.value = true;
+        try {
+            const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(q)}&limit=8&boost=population`;
+            const res = await fetch(url);
+            const json = await res.json();
+            communeResultats.value = Array.isArray(json)
+                ? json.filter((c) => !s.communes.some((x) => x.code === c.code))
+                : [];
+        } catch {
+            communeResultats.value = [];
+        } finally {
+            communeEnCours.value = false;
+        }
+    }, 300);
+};
+
+const ajouterCommune = (commune) => {
+    if (s.communes.some((x) => x.code === commune.code)) return;
+    s.communes.push({ code: commune.code, nom: commune.nom });
+    communeRecherche.value = '';
+    communeResultats.value = [];
+};
+
+const retirerCommune = (code) => {
+    s.communes = s.communes.filter((x) => x.code !== code);
+};
+
+const basculerCommuneRetrait = (c) => {
+    if (s.communes.some((x) => x.code === c.code)) {
+        s.communes = s.communes.filter((x) => x.code !== c.code);
+    } else {
+        s.communes.push({ code: c.code, nom: c.libelle });
+    }
+};
+
+/* Un ABC mono-communal n'a pas de commune à retirer : le type disparaît. */
+const nbCommunes = computed(() => {
+    if (typeof props.projet.nb_communes === 'number') {
+        return props.projet.nb_communes;
+    }
+
+    return Array.isArray(props.projet.communes) ? props.projet.communes.length : null;
+});
+const suggTypesDisponibles = computed(() => {
+    if (nbCommunes.value != null && nbCommunes.value <= 1) {
+        const t = { ...SUGG_TYPES };
+        delete t.commune_retrait;
+
+        return t;
+    }
+
+    return SUGG_TYPES;
+});
+
+/* Le type ne change que par le clic sur un radio ou la présélection : le
+ * chargement du périmètre y est déclenché directement. */
+const onTypeChange = () => {
+    if (s.type === 'commune_retrait') chargerPerimetre();
+};
+
+/* Message de retour d'une correction appliquée immédiatement (admin /
+   modérateur) : précis selon le type et le détail renvoyé par l'API. */
+const messageApplication = (type, data) => {
+    if (type === 'commune_ajout') {
+        if (data?.nb_ajoutees === 0) return 'Aucune commune ajoutée : celles proposées étaient déjà rattachées au projet.';
+        return `${data?.nb_ajoutees ?? ''} commune(s) ajoutée(s) au périmètre.`;
+    }
+    if (type === 'commune_retrait') {
+        if (data?.nb_retrait === 0) return 'Aucune commune retirée : celles proposées ne sont pas rattachées au projet.';
+        return `${data?.nb_retrait ?? ''} commune(s) retirée(s) du périmètre.`;
+    }
+    if (type === 'signalement_inexistant') {
+        return data?.projet_exclu
+            ? "Signalement appliqué : le projet a été retiré de l'Observatoire et exclu du prochain collect."
+            : "Signalement appliqué : le projet (proposé par un contributeur) a été supprimé de l'Observatoire.";
+    }
+    if (type === 'date_debut') return 'Dates corrigées et appliquées au projet.';
+    if (type === 'statut') return 'Statut corrigé et appliqué au projet.';
+    if (type === 'note') return 'Note appliquée au projet.';
+    if (type === 'lien') return 'Lien appliqué au projet.';
+
+    return 'Correction appliquée au projet.';
+};
+
+const envoyer = async () => {
+    s.message = '';
+    s.ok = false;
+    s.contact = false;
+    if (!s.accepte) {
+        s.message = "Acceptez la publication de votre contribution sous Licence Ouverte 2.0 pour l'envoyer.";
+        return;
+    }
+    const body = { projet_id: props.projet.id, type: s.type, accepte_licence: true };
+    if (s.commentaire) body.commentaire = s.commentaire;
+    if (s.type === 'statut') body.statut_suggere = s.statut;
+    if (s.type === 'date_debut') {
+        const an = Number(s.annee_debut);
+        if (!an) {
+            s.message = "Veuillez renseigner au moins l'année de début.";
+            return;
+        }
+        body.annee_debut_suggeree = an;
+        const fin = Number(s.annee_fin);
+        if (fin) body.annee_fin_suggeree = fin;
+        if (s.source) body.source = s.source;
+        if (s.statut_date) body.statut_suggere = s.statut_date;
+    }
+    if (s.type === 'note') body.note = s.note;
+    if (s.type === 'lien') body.lien = s.lien;
+    if (s.type === 'commune_ajout') {
+        if (s.communes.length === 0) {
+            s.message = 'Recherchez et sélectionnez au moins une commune à ajouter au périmètre.';
+            return;
+        }
+        body.communes = s.communes.map(({ code, nom }) => ({ code, nom }));
+    }
+    if (s.type === 'commune_retrait') {
+        if (s.communes.length === 0) {
+            s.message = 'Sélectionnez au moins une commune à retirer du périmètre.';
+            return;
+        }
+        body.codes = s.communes.map((c) => c.code);
+    }
+    if (s.type === 'signalement_inexistant') {
+        if (s.texte.trim().length < 20) {
+            s.message = "Décrivez pourquoi cet ABC n'existe pas (20 caractères minimum) : la modération vérifie avant toute suppression.";
+            return;
+        }
+        if (props.peutTrancher && !window.confirm(`Appliquer ce signalement supprimera définitivement le projet « ${props.projet.nom} » de l'Observatoire.\nContinuer ?`)) return;
+        body.texte = s.texte;
+    }
+    if (s.type === 'autre') {
+        if (!s.texte.trim()) {
+            s.message = 'Décrivez la correction à apporter.';
+            return;
+        }
+        body.texte = s.texte;
+    }
+    s.sending = true;
+    try {
+        const resp = await axios.post('/api/contributions', body);
+        s.ok = true;
+        s.commentaire = '';
+        s.communes = [];
+        s.texte = '';
+        if (resp.data?.auto_validee) {
+            s.message = messageApplication(s.type, resp.data);
+            emit('appliquee', { type: s.type, message: s.message, data: resp.data });
+        } else {
+            s.message = 'Merci, suggestion envoyée : elle sera examinée par un administrateur avant application.';
+        }
+    } catch (err) {
+        const statut = err.response?.status;
+        // Commune trop éloignée du périmètre (anomalie) : le formulaire de
+        // contact prend le relais si le territoire est réellement étendu.
+        if (err.response?.data?.code === 'anomalie_distance') {
+            s.contact = true;
+        }
+        if (statut === 401) {
+            s.message = 'Connexion requise : seuls les membres inscrits peuvent suggérer une correction.';
+        } else if (statut === 403) {
+            s.message = 'Vérifiez votre adresse email (lien reçu par mail) pour pouvoir envoyer une suggestion.';
+        } else {
+            s.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+        }
+    } finally {
+        s.sending = false;
+    }
+};
+</script>
+
+<template>
+    <div class="sugg-backdrop" @click.self="emit('fermer')">
+        <div class="sugg-modal" role="dialog" aria-modal="true" aria-labelledby="sugg-titre" tabindex="-1" @keydown.esc="emit('fermer')">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                    <h2 id="sugg-titre" class="h6 mb-1">{{ peutTrancher ? 'Appliquer une correction' : 'Suggérer une correction' }}</h2>
+                    <div class="small text-muted">
+                        <span class="fw-semibold">{{ projet.nom }}</span>
+                        <span v-if="projet.structure_porteuse"> · {{ projet.structure_porteuse }}</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" aria-label="Fermer" @click="emit('fermer')"></button>
+            </div>
+
+            <p class="small text-muted mb-3">
+                Choisissez le type de correction, puis détaillez-la.
+                <template v-if="peutTrancher">
+                    En tant qu'administrateur ou modérateur, elle sera appliquée immédiatement au projet,
+                    avec trace d'audit (réversible depuis le panneau d'administration).
+                </template>
+                <template v-else>
+                    La suggestion sera examinée par un administrateur avant d'être appliquée.
+                </template>
+            </p>
+
+            <div class="mb-2">
+                <div class="row g-2">
+                    <div v-for="(label, k) in suggTypesDisponibles" :key="k" class="col-6 col-lg-4">
+                        <label class="sugg-type" :class="{ actif: s.type === k }">
+                            <input type="radio" class="d-none" :value="k" v-model="s.type" @change="onTypeChange" />
+                            {{ label }}
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <div class="small text-muted mb-3">{{ SUGG_HELP[s.type] }}</div>
+
+            <div v-if="s.type === 'statut'" class="mb-3">
+                <label class="form-label small mb-1">Statut constaté</label>
+                <select class="form-select" v-model="s.statut">
+                    <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
+                </select>
+            </div>
+            <template v-if="s.type === 'date_debut'">
+                <div class="d-flex gap-2 mb-3">
+                    <div class="flex-fill">
+                        <label class="form-label small mb-1">Année de début <span class="text-danger">*</span></label>
+                        <input type="number" min="1990" max="2040" class="form-control" placeholder="Ex. 2023" v-model="s.annee_debut" />
+                    </div>
+                    <div class="flex-fill">
+                        <label class="form-label small mb-1">Année de fin <span class="text-muted">(optionnelle)</span></label>
+                        <input type="number" min="1990" max="2040" class="form-control" v-model="s.annee_fin" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small mb-1">Source <span class="text-muted">(page confirmant les dates, optionnelle)</span></label>
+                    <input type="text" class="form-control" placeholder="https://…" v-model="s.source" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small mb-1">Statut constaté <span class="text-muted">(optionnel)</span></label>
+                    <select class="form-select" v-model="s.statut_date">
+                        <option value="">Laisser le statut calculé automatiquement</option>
+                        <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
+                    </select>
+                </div>
+            </template>
+            <div v-if="s.type === 'note'" class="mb-3">
+                <label class="form-label small mb-1">Note proposée</label>
+                <textarea class="form-control" rows="3" placeholder="Texte qui devrait remplacer la note actuelle" v-model="s.note"></textarea>
+            </div>
+            <div v-if="s.type === 'lien'" class="mb-3">
+                <label class="form-label small mb-1">URL du projet</label>
+                <input type="text" class="form-control" placeholder="https://…" v-model="s.lien" />
+            </div>
+            <div v-if="s.type === 'commune_ajout'" class="mb-3">
+                <label class="form-label small mb-1">Communes à ajouter <span class="text-danger">*</span></label>
+                <input
+                    type="text" class="form-control"
+                    placeholder="Tapez au moins 3 lettres du nom de commune…"
+                    v-model="communeRecherche" @input="chercherCommune"
+                />
+                <div v-if="communeEnCours" class="small text-muted mt-1">Recherche…</div>
+                <div v-else-if="communeResultats.length" class="mt-2 border rounded-3 overflow-hidden">
+                    <button
+                        v-for="c in communeResultats" :key="c.code" type="button"
+                        class="list-group-item list-group-item-action small text-start w-100"
+                        @click="ajouterCommune(c)"
+                    >
+                        <b>{{ c.nom }}</b> <span class="text-muted">({{ c.code }})</span>
+                    </button>
+                </div>
+                <div v-if="s.communes.length" class="d-flex flex-wrap gap-2 mt-2">
+                    <span v-for="c in s.communes" :key="c.code" class="badge text-bg-light border d-inline-flex align-items-center gap-1">
+                        {{ c.nom }} ({{ c.code }})
+                        <button type="button" class="btn-close" style="font-size:.6rem" :aria-label="'Retirer ' + c.nom" @click="retirerCommune(c.code)"></button>
+                    </span>
+                </div>
+            </div>
+            <div v-if="s.type === 'commune_retrait'" class="mb-3">
+                <label class="form-label small mb-1">Communes du périmètre à retirer <span class="text-danger">*</span></label>
+                <div v-if="s.perimetreErreur" class="small text-danger mb-1">{{ s.perimetreErreur }}</div>
+                <div v-if="!s.perimetreCharge" class="small text-muted">
+                    <div v-if="s.perimetreEnCours">
+                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                        Chargement des communes du projet…
+                    </div>
+                    <button v-else type="button" class="btn btn-sm btn-outline-secondary" @click="chargerPerimetre()">
+                        Réessayer le chargement
+                    </button>
+                </div>
+                <template v-else>
+                    <div style="max-height: 240px; overflow-y: auto;" class="border rounded-3 p-2">
+                        <label
+                            v-for="c in s.perimetre" :key="c.code"
+                            class="d-flex align-items-center gap-2 px-2 py-1 rounded small"
+                            :class="{ 'text-bg-light': s.communes.some((x) => x.code === c.code) }"
+                        >
+                            <input
+                                type="checkbox" class="form-check-input m-0"
+                                :checked="s.communes.some((x) => x.code === c.code)"
+                                @change="basculerCommuneRetrait(c)"
+                            />
+                            <span>
+                                <b>{{ c.libelle }}</b> <span class="text-muted">({{ c.code }})</span>
+                                <span v-if="c.departement_label" class="text-muted"> · {{ c.departement_label }}</span>
+                            </span>
+                        </label>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        {{ s.communes.length }} commune(s) sélectionnée(s) sur {{ s.perimetre.length }}.
+                    </div>
+                </template>
+            </div>
+            <div v-if="s.type === 'signalement_inexistant'" class="mb-3">
+                <div class="alert alert-warning small py-2 mb-2">
+                    À réserver aux projets qui n'existent réellement pas (doublon déjà recensé,
+                    invention, ligne erronée d'un fichier officiel) : à la validation, la fiche et ses
+                    communes disparaissent de l'Observatoire. En cas de simple doute, préférez le
+                    verdict « Incertain » ou une note.
+                </div>
+                <label class="form-label small mb-1">Pourquoi cet ABC n'existe pas <span class="text-danger">*</span></label>
+                <textarea class="form-control" rows="3" placeholder="Ex. « Doublon de l'ABC de X, déjà recensé », « Aucune trace de cet ABC sur le site de la commune ni chez l'OFB »…" v-model="s.texte"></textarea>
+            </div>
+            <div v-if="s.type === 'autre'" class="mb-3">
+                <label class="form-label small mb-1">Correction à apporter <span class="text-danger">*</span></label>
+                <textarea class="form-control" rows="3" placeholder="Décrivez la correction (nom, structure porteuse, communes…)" v-model="s.texte"></textarea>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small mb-1">Commentaire pour la modération <span class="text-muted">(optionnel)</span></label>
+                <input type="text" class="form-control" placeholder="Contexte utile à l'administrateur qui examinera la suggestion" v-model="s.commentaire" />
+            </div>
+
+            <div class="form-check small mb-3">
+                <input class="form-check-input" type="checkbox" id="sugg-licence" v-model="s.accepte" />
+                <label class="form-check-label" for="sugg-licence">
+                    J'accepte que ma contribution soit publiée et réutilisée librement (y compris
+                    via l'API publique) sous
+                    <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
+                    créditée collectivement (« les contributeurs de l'Observatoire des ABC »),
+                    sans mention nominative.
+                </label>
+            </div>
+
+            <div v-if="s.message" class="small mb-2" :class="s.ok ? 'text-success' : 'text-danger'">
+                {{ s.message }}
+                <template v-if="s.contact">
+                    <Link href="/contact" class="fw-semibold">Décrire le territoire réel via le formulaire de contact</Link>
+                </template>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('fermer')">Fermer</button>
+                <button type="button" class="btn btn-sm btn-success" :disabled="s.sending" @click="envoyer()">
+                    {{ s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Envoyer la suggestion') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</template>

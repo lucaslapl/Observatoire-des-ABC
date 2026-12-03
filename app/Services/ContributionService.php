@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Commune;
 use App\Models\Contribution;
+use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Models\Verification;
+use App\Support\ApiCache;
 use Illuminate\Support\Carbon;
 
 /**
@@ -15,7 +17,7 @@ use Illuminate\Support\Carbon;
  */
 class ContributionService
 {
-    public const CONTRIBUTION_TYPES = ['statut', 'note', 'lien', 'autre', 'date_debut', 'nouveau_projet'];
+    public const CONTRIBUTION_TYPES = ['statut', 'note', 'lien', 'autre', 'date_debut', 'nouveau_projet', 'commune_ajout', 'commune_retrait', 'signalement_inexistant'];
 
     /** Plafond de propositions d'ABC en attente par utilisateur (anti-spam). */
     public const MAX_PROPOSITIONS_EN_ATTENTE = 3;
@@ -24,6 +26,7 @@ class ContributionService
         private DepartementService $departements,
         private GeocodeService $geocode,
         private ProjectIdService $ids,
+        private AnomalyService $anomalies,
     ) {}
 
     public function verificationEtatPourStatut(?string $s): ?string
@@ -137,6 +140,18 @@ class ContributionService
             return $this->applyNouveauProjet($c, $admin);
         }
 
+        if ($c->type === 'commune_ajout') {
+            return $this->applyCommuneAjout($c, $admin);
+        }
+
+        if ($c->type === 'commune_retrait') {
+            return $this->applyCommuneRetrait($c, $admin);
+        }
+
+        if ($c->type === 'signalement_inexistant') {
+            return $this->applySignalementInexistant($c, $admin);
+        }
+
         $avant = $this->projectStateOf($c->projet_id);
         $cible = $this->verificationTarget($c->type, $c->payload_json ?? [], $avant);
 
@@ -238,6 +253,18 @@ class ContributionService
 
         if ($c->type === 'nouveau_projet') {
             return $this->retirerNouveauProjet($c, $admin);
+        }
+
+        if ($c->type === 'commune_ajout') {
+            return $this->revertCommuneAjout($c, $admin);
+        }
+
+        if ($c->type === 'commune_retrait') {
+            return $this->revertCommuneRetrait($c, $admin);
+        }
+
+        if ($c->type === 'signalement_inexistant') {
+            return $this->revertSignalementInexistant($c, $admin);
         }
 
         $audit = AuditLog::where('contribution_id', $id)
@@ -372,6 +399,339 @@ class ContributionService
     }
 
     /**
+     * Applique une contribution « commune_ajout » : ajoute au périmètre les
+     * communes proposées (codes INSEE), via le même pipeline de géocodage
+     * qu'une proposition d'ABC (createCommunes). Les codes déjà rattachés
+     * au projet sont ignorés sans faire échouer la validation.
+     */
+    protected function applyCommuneAjout(Contribution $c, string $admin): array
+    {
+        $payload = $this->payloadArray($c);
+        $projetId = (string) $c->projet_id;
+        $demandees = $this->codesFromPayload($payload['communes'] ?? null);
+        if ($demandees === []) {
+            return ['ok' => false, 'error' => 'Aucune commune valide dans la suggestion'];
+        }
+
+        $existants = Commune::where('projet_id', $projetId)
+            ->pluck('code_geographique')
+            ->all();
+        $nouveaux = array_values(array_diff($demandees, $existants));
+
+        // Garde-fou d'anomalie géographique (même seuil que la détection du
+        // collect) : une commune très éloignée du périmètre est presque
+        // toujours un homonyme mal choisi. Revérifié à l'application : le
+        // périmètre a pu changer entre la suggestion et la modération.
+        if ($refus = $this->communeTropEloignee($projetId, $nouveaux)) {
+            return $refus;
+        }
+
+        if ($nouveaux !== []) {
+            $this->createCommunes($projetId, array_map(
+                fn (string $code) => ['code' => $code],
+                $nouveaux,
+            ));
+            // Commune::insert ne déclenche pas les événements de modèle :
+            // le cache de l'API est invalidé explicitement, comme au collect.
+            ApiCache::invalidate();
+        }
+
+        $c->update(['statut' => 'validee', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'validee',
+            'avant' => json_encode(['codes_existant' => $existants]),
+            'apres' => json_encode(['codes_ajoutes' => $nouveaux]),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true, 'nb_ajoutees' => count($nouveaux)];
+    }
+
+    /**
+     * Garde-fou d'anomalie : parmi les codes proposés, cherche une commune
+     * trop éloignée du périmètre existant (seuil du collect). Retourne le
+     * refus formaté (['ok' => false, 'error' => …]) ou null si tout est
+     * cohérent. Les communes non géocodables ne sont pas jugées : le
+     * contributeur n'en est pas tenu responsable.
+     *
+     * @param  array<int, string>  $codes
+     * @return array{ok: false, error: string}|null
+     */
+    protected function communeTropEloignee(string $projetId, array $codes): ?array
+    {
+        foreach ($codes as $code) {
+            $detail = $this->geocode->communeDetail($code);
+            if ($detail === null || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)) {
+                continue;
+            }
+            $d = $this->anomalies->distanceHorsPerimetre($projetId, (float) $detail['lat'], (float) $detail['lon']);
+            if ($d !== null) {
+                $nom = $detail['nom'] ?? $code;
+
+                return ['ok' => false, 'error' => "« {$nom} » ({$code}) est à environ {$d} km du périmètre actuel de ce projet : ".
+                    'ajout refusé, la commune est géographiquement incohérente (même seuil que les anomalies '.
+                    "des sources officielles). Si l'ABC couvre réellement un aussi vaste territoire, décrivez-le ".
+                    "via le formulaire de contact : un administrateur l'étudiera."];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Applique une contribution « commune_retrait » : retire du périmètre
+     * les communes proposées (codes INSEE). Les lignes supprimées sont
+     * archivées dans le journal d'audit pour permettre le « retirer »
+     * (réversibilité) ; les codes absents du projet sont ignorés.
+     */
+    protected function applyCommuneRetrait(Contribution $c, string $admin): array
+    {
+        $payload = $this->payloadArray($c);
+        $projetId = (string) $c->projet_id;
+        $codes = $this->codesFromPayload($payload['codes'] ?? null);
+        if ($codes === []) {
+            return ['ok' => false, 'error' => 'Aucune commune valide dans la suggestion'];
+        }
+
+        $lignes = Commune::where('projet_id', $projetId)
+            ->whereIn('code_geographique', $codes)
+            ->get()
+            ->map(fn (Commune $commune) => collect($commune->getAttributes())
+                ->except(['id'])
+                ->all())
+            ->all();
+        $codesRetires = array_map(
+            static fn (array $ligne) => (string) $ligne['code_geographique'],
+            $lignes,
+        );
+
+        // Un ABC garde toujours au moins une commune : un retrait qui
+        // viderait le périmètre entier relève du doublon ou du signalement
+        // « n'existe pas », pas d'une correction de périmètre.
+        if ($lignes !== [] && count($lignes) >= (int) Commune::where('projet_id', $projetId)->count()) {
+            return ['ok' => false, 'error' => "Impossible de retirer toutes les communes d'un ABC : ".
+                "s'il s'agit d'un doublon ou d'un projet erroné, utilisez le signalement « cet ABC n'existe pas »."];
+        }
+
+        $c->update(['statut' => 'validee', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'validee',
+            'avant' => json_encode(['communes_supprimees' => $lignes]),
+            'apres' => json_encode(['codes_retrait' => $codesRetires]),
+            'par_admin' => $admin,
+        ]);
+
+        if ($codesRetires !== []) {
+            Commune::where('projet_id', $projetId)
+                ->whereIn('code_geographique', $codesRetires)
+                ->delete();
+            // Suppression par query builder : pas d'événement de modèle,
+            // le cache de l'API est invalidé explicitement.
+            ApiCache::invalidate();
+        }
+
+        return ['ok' => true, 'nb_retrait' => count($lignes)];
+    }
+
+    /**
+     * Applique un signalement « cet ABC n'existe pas » : fait disparaître
+     * le projet de l'Observatoire. Selon son origine :
+     * - proposé par un contributeur (source « contribution ») : suppression
+     *   définitive, rien ne le recréera ;
+     * - issu d'une source officielle (data.gouv, Fonds vert…) : exclusion
+     *   (project_exclusions) pour que le prochain collect ne le
+     *   ré-importe pas, comme la suppression admin classique.
+     * Les contributions rattachées sont détachées avant la suppression :
+     * la FK cascade les effacerait, or le travail humain reste tracé.
+     */
+    protected function applySignalementInexistant(Contribution $c, string $admin): array
+    {
+        $projet = Projet::find($c->projet_id);
+        if (! $projet) {
+            return ['ok' => false, 'error' => 'Projet introuvable (déjà supprimé ?)'];
+        }
+
+        $payload = $this->payloadArray($c);
+        $motif = trim((string) ($payload['texte'] ?? '')) ?: 'ABC signalé inexistant par un contributeur';
+        $projetId = (string) $projet->id;
+        $avant = [
+            'projet_id' => $projetId,
+            'nom' => $projet->nom,
+            'source' => $projet->source,
+        ];
+
+        $exclu = $projet->source !== 'contribution';
+        if ($exclu) {
+            ProjectExclusion::updateOrCreate(
+                ['projet_id' => $projetId],
+                [
+                    'motif' => "Signalement « ABC inexistant » : {$motif}",
+                    'par_admin' => $admin,
+                ],
+            );
+        }
+
+        // Détacher avant la suppression (la FK cascade les effacerait) :
+        // la contribution qui signale, comme les précédentes, reste tracée.
+        Contribution::where('projet_id', $projetId)->update(['projet_id' => null]);
+
+        $projet->delete();
+
+        $c->update(['projet_id' => null, 'statut' => 'validee', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'validee',
+            'avant' => json_encode($avant),
+            'apres' => json_encode(['action' => $exclu ? 'projet_exclu' : 'projet_supprime']),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true, 'projet_exclu' => $exclu];
+    }
+
+    /**
+     * Retrait d'une contribution « commune_ajout » validée : supprime les
+     * communes qui avaient été ajoutées (codes archivés dans l'audit).
+     */
+    protected function revertCommuneAjout(Contribution $c, string $admin): array
+    {
+        $codes = $this->auditValue($c->id, 'apres', 'codes_ajoutes') ?? [];
+        $codes = is_array($codes) ? $codes : [];
+
+        $c->update(['statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
+        if ($codes !== []) {
+            Commune::where('projet_id', $c->projet_id)
+                ->whereIn('code_geographique', $codes)
+                ->delete();
+            ApiCache::invalidate();
+        }
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'retiree',
+            'avant' => json_encode(['codes_ajoutes' => $codes]),
+            'apres' => null,
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * Retrait d'une contribution « commune_retrait » validée : ré-insère
+     * les lignes de communes supprimées (archivées dans l'audit).
+     */
+    protected function revertCommuneRetrait(Contribution $c, string $admin): array
+    {
+        $lignes = $this->auditValue($c->id, 'avant', 'communes_supprimees') ?? [];
+        $lignes = is_array($lignes) ? $lignes : [];
+
+        $c->update(['statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
+        if ($lignes !== []) {
+            Commune::insert($lignes);
+            ApiCache::invalidate();
+        }
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'retiree',
+            'avant' => json_encode(['codes_retrait' => array_map(
+                static fn (array $ligne) => (string) ($ligne['code_geographique'] ?? ''),
+                $lignes,
+            )]),
+            'apres' => json_encode(['communes_restaurees' => count($lignes)]),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * Retrait d'un signalement « ABC inexistant » validé : lève l'exclusion
+     * pour que le prochain collect ré-importe le projet (source officielle).
+     * Un projet supprimé parce qu'il venait d'une contribution ne peut pas
+     * être recréé automatiquement : le retrait est refusé.
+     */
+    protected function revertSignalementInexistant(Contribution $c, string $admin): array
+    {
+        $action = $this->auditValue($c->id, 'apres', 'action');
+        $projetId = $this->auditValue($c->id, 'avant', 'projet_id');
+
+        if ($action !== 'projet_exclu') {
+            return ['ok' => false, 'error' => 'Ce projet avait été proposé par un contributeur et a été supprimé : '.
+                "l'action n'est pas réversible (recréez l'ABC via /proposer-abc au besoin)."];
+        }
+
+        ProjectExclusion::where('projet_id', $projetId)->delete();
+        $c->update(['statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'retiree',
+            'avant' => json_encode(['action' => 'projet_exclu', 'projet_id' => $projetId]),
+            'apres' => json_encode(['action' => 'exclusion_levee']),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true, 'message' => 'Exclusion levée : le projet sera ré-importé au prochain collect.'];
+    }
+
+    /**
+     * Extrait une valeur du journal d'audit de la contribution
+     * (dernier log d'une action donnée).
+     *
+     * @return mixed|null
+     */
+    protected function auditValue(int $contributionId, string $colonne, string $cle)
+    {
+        $log = AuditLog::where('contribution_id', $contributionId)
+            ->where('action', 'validee')
+            ->latest('id')
+            ->first();
+
+        if (! $log || ! $log->{$colonne}) {
+            return null;
+        }
+        $json = json_decode((string) $log->{$colonne}, true) ?: [];
+
+        return $json[$cle] ?? null;
+    }
+
+    /**
+     * Décode le payload d'une contribution en tableau, qu'il soit déjà
+     * décodé par le cast Eloquent ou stocké en chaîne JSON brute.
+     */
+    protected function payloadArray(Contribution $c): array
+    {
+        $payload = $c->payload_json ?? [];
+        $payload = is_array($payload) ? $payload : (json_decode((string) $payload, true) ?: []);
+
+        return is_array($payload) ? $payload : [];
+    }
+
+    /**
+     * Normalise une liste de communes en codes INSEE distincts : accepte
+     * « communes » d'un ajout ([{code, nom}…]) comme « codes » d'un
+     * retrait (["34087"]…), en ignorant les entrées invalides.
+     *
+     * @return array<int, string>
+     */
+    protected function codesFromPayload(mixed $entrees): array
+    {
+        if (! is_array($entrees)) {
+            return [];
+        }
+        $codes = [];
+        foreach ($entrees as $entree) {
+            $code = is_array($entree) ? (string) ($entree['code'] ?? '') : (string) $entree;
+            if ($code !== '' && ! in_array($code, $codes, true)) {
+                $codes[] = $code;
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
      * Crée les communes d'un projet issu d'une contribution : libellé,
      * département, région, EPCI, coordonnées et démographie depuis
      * geo.api.gouv.fr (mis en cache dans geo_cache comme le collect). Un
@@ -463,6 +823,18 @@ class ContributionService
             if (! empty($input[$key])) {
                 $p[$key] = (string) $input[$key];
             }
+        }
+
+        // Périmètre géographique : les listes de communes (ajout) et de
+        // codes INSEE (retrait) restent des tableaux dans le payload.
+        if (! empty($input['communes']) && is_array($input['communes'])) {
+            $p['communes'] = array_values(array_map(
+                fn (array $c) => ['code' => (string) $c['code'], 'nom' => $c['nom'] ?? null],
+                $input['communes'],
+            ));
+        }
+        if (! empty($input['codes']) && is_array($input['codes'])) {
+            $p['codes'] = array_values(array_map('strval', $input['codes']));
         }
 
         return $p;

@@ -21,6 +21,73 @@ class AnomalyService
         return 2 * $R * asin(sqrt($a));
     }
 
+    /**
+     * Garde-fou des contributions de périmètre : distance d'un point au
+     * centroïde médian du périmètre existant d'un projet (communes géocodées
+     * hors anomalies). Retourne la distance (km, arrondie au dixième) si elle
+     * dépasse le seuil d'anomalie du collect, null si le point est cohérent
+     * — ou s'il n'y a pas de référence (périmètre non géocodé, projet au
+     * territoire explicitement étendu dans anomalie_exceptions).
+     */
+    public function distanceHorsPerimetre(string $projetId, float $lat, float $lon): ?float
+    {
+        // Projet dont le grand territoire est réel (config métier) : la
+        // distance n'est pas un signal d'erreur, garde-fou désactivé.
+        if (array_key_exists($projetId, (array) config('abc.anomalie_exceptions', []))) {
+            return null;
+        }
+
+        $cs = Commune::query()
+            ->select(['lon', 'lat'])
+            ->where('projet_id', $projetId)
+            ->whereNotNull('lon')
+            ->whereNotNull('lat')
+            ->where('anomalie', false)
+            ->get();
+        if ($cs->isEmpty()) {
+            return null;
+        }
+
+        $clat = $this->median($cs->pluck('lat')->map(fn ($v) => (float) $v)->all());
+        $clon = $this->median($cs->pluck('lon')->map(fn ($v) => (float) $v)->all());
+        $d = $this->haversineKm($lat, $lon, $clat, $clon);
+
+        return $d > (float) config('abc.anomalie_km') ? round($d * 10) / 10 : null;
+    }
+
+    /**
+     * Cohérence géographique d'une liste de points (proposition d'ABC sans
+     * projet existant) : distances des points au centroïde médian de
+     * l'ensemble, au-delà du seuil d'anomalie du collect.
+     *
+     * @param  array<int, array{lat: float, lon: float}>  $points
+     * @return array<int, float> index du point => distance km (arrondie au dixième)
+     */
+    public function outliersParmiPoints(array $points): array
+    {
+        $points = array_values(array_filter(
+            $points,
+            fn ($p) => ! ((float) $p['lat'] === 0.0 && (float) $p['lon'] === 0.0),
+        ));
+        if (count($points) < 2) {
+            return [];
+        }
+
+        $seuil = (float) config('abc.anomalie_km');
+        $clat = $this->median(array_map(fn ($p) => (float) $p['lat'], $points));
+        $clon = $this->median(array_map(fn ($p) => (float) $p['lon'], $points));
+
+        $outliers = [];
+        foreach ($points as $i => $p) {
+            $d = $this->haversineKm((float) $p['lat'], (float) $p['lon'], $clat, $clon);
+            if ($d > $seuil) {
+                $outliers[$i] = round($d * 10) / 10;
+            }
+        }
+
+        return $outliers;
+    }
+
     private function median(array $vals): float
     {
         sort($vals);

@@ -5,6 +5,7 @@ import axios from 'axios';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import SuggestionModal from '../Components/SuggestionModal.vue';
 import { COLOR, DEFAULT_PALETTE_KEY, applyPalette } from '../map/constants.js';
 import { badgeDepartement, crumbsProjet, descriptionProjet, jsonLdProjet, titleProjet } from '../seo/projetSeo.js';
 
@@ -16,11 +17,36 @@ const props = defineProps({
 const page = usePage();
 const site = computed(() => page.props.site || {});
 const user = computed(() => page.props.auth?.user || null);
-// Membre dont l'email est vérifié : peut envoyer une suggestion via /verify.
+// Membre dont l'email est vérifié : peut envoyer une suggestion.
 const peutSuggerer = computed(() => !!user.value?.email_verifie);
 // Admin : la fiche offre la suppression directe, utile pour un projet sans
 // point sur la carte (communes non géocodées) où le popup est le seul accès.
 const estAdmin = computed(() => Array.isArray(user.value?.roles) && user.value.roles.includes('admin'));
+// Admin et modérateur : la correction saisie sur la fiche est appliquée
+// immédiatement, sans passer par la modération.
+const peutTrancher = computed(() => Array.isArray(user.value?.roles)
+    && (user.value.roles.includes('admin') || user.value.roles.includes('moderateur')));
+
+/* Modal de correction : la saisie se fait directement sur la fiche, sans
+   redirection vers /verify. Le périmètre (communes de la fiche) est fourni
+   au composant : aucune requête pour le retrait de commune. */
+const correctionOuvert = ref(false);
+const correctionType = ref('');
+const ouvrirCorrection = (type = '') => {
+    correctionType.value = type;
+    correctionOuvert.value = true;
+};
+
+/* Correction appliquée (admin / modérateur) : la fiche se rafraîchit.
+   Un signalement validé supprime le projet : retour à la carte. */
+const surAppliquee = ({ type }) => {
+    if (type === 'signalement_inexistant') {
+        correctionOuvert.value = false;
+        router.visit('/');
+        return;
+    }
+    router.reload({ only: ['projet', 'patrimoine_resume'] });
+};
 
 async function supprimerProjet() {
     if (!window.confirm(`Supprimer le projet « ${props.projet.nom} » (${props.projet.id}) ?\nSa fiche (communes, vérifications, contributions) sera supprimée ET exclue du prochain collect.`)) return;
@@ -288,12 +314,30 @@ onBeforeUnmount(() => {
                                     <template v-else>La création d'un compte est nécessaire pour suggérer une correction : <Link href="/register?raison=contribution">créez un compte</Link> ou <a href="/login">connectez-vous</a>.</template>
                                 </p>
                             </div>
-                            <Link
+                            <button
+                                v-if="peutSuggerer"
+                                type="button"
                                 class="btn btn-outline-success btn-sm text-nowrap"
-                                :href="peutSuggerer ? `/verify?projet=${encodeURIComponent(projet.id)}` : '/register?raison=contribution'"
+                                @click="ouvrirCorrection()"
+                            >
+                                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
+                            </button>
+                            <Link
+                                v-else
+                                class="btn btn-outline-success btn-sm text-nowrap"
+                                href="/register?raison=contribution"
                             >
                                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
                             </Link>
+                            <button
+                                v-if="peutSuggerer"
+                                type="button"
+                                class="btn btn-outline-danger btn-sm text-nowrap ms-1"
+                                title="Signaler un doublon, une invention ou une ligne erronée d'un fichier officiel : la modération vérifie avant toute suppression"
+                                @click="ouvrirCorrection('signalement_inexistant')"
+                            >
+                                <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Cet ABC n'existe pas
+                            </button>
                             <Link class="btn btn-outline-secondary btn-sm text-nowrap ms-1" href="/proposer-abc">
                                 <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Proposer un ABC manquant
                             </Link>
@@ -392,6 +436,17 @@ onBeforeUnmount(() => {
             <p class="mt-4">
                 <Link class="btn btn-outline-success btn-sm" href="/">← Revenir à la carte</Link>
             </p>
+
+            <!-- Modal de correction : la saisie reste sur la fiche, le
+                 périmètre (communes de la fiche) est passé directement. -->
+            <SuggestionModal
+                v-if="correctionOuvert"
+                :projet="{ id: projet.id, nom: projet.nom, structure_porteuse: projet.structure_porteuse, communes: projet.communes }"
+                :peut-trancher="peutTrancher"
+                :type-initial="correctionType"
+                @fermer="correctionOuvert = false"
+                @appliquee="surAppliquee"
+            />
         </div>
     </Layout>
 </template>

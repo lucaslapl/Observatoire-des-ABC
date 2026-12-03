@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Contribution;
 use App\Models\Projet;
+use App\Services\AnomalyService;
 use App\Services\ContributionService;
+use App\Services\GeocodeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ContributionController extends Controller
 {
@@ -26,7 +29,7 @@ class ContributionController extends Controller
         return ['contributions' => $rows];
     }
 
-    public function store(Request $request, ContributionService $service): JsonResponse
+    public function store(Request $request, ContributionService $service, AnomalyService $anomalies, GeocodeService $geocode): JsonResponse
     {
         $validated = $request->validate([
             'projet_id' => ['required', 'string', 'max:120'],
@@ -39,6 +42,13 @@ class ContributionController extends Controller
             'texte' => ['sometimes', 'string', 'max:2000'],
             'source' => ['sometimes', 'string', 'max:500'],
             'commentaire' => ['sometimes', 'string', 'max:1000'],
+            // Corrections du périmètre géographique : codes INSEE, métropole
+            // (« 34xxx ») et Corse (« 2Axxx »/« 2Bxxx »), comme /proposer-abc.
+            'communes' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'communes.*.code' => ['required', 'distinct', 'regex:/^([013-9]\d|2[AB])\d{3}$/'],
+            'communes.*.nom' => ['nullable', 'string', 'max:100'],
+            'codes' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'codes.*' => ['distinct', 'regex:/^([013-9]\d|2[AB])\d{3}$/'],
             // Acceptation explicite de la publication sous Licence Ouverte
             // 2.0 (case à cocher du formulaire). Optionnelle pour ne pas
             // casser les clients existants, tracée sur la contribution.
@@ -54,6 +64,60 @@ class ContributionController extends Controller
         // existant à corriger.
         if ($validated['type'] === 'nouveau_projet') {
             return response()->json(['error' => 'Les propositions de nouvel ABC passent par le formulaire /proposer-abc'], 422);
+        }
+
+        // Un signalement « cet ABC n'existe pas » fait disparaître la fiche :
+        // il exige une justification qui étaye la vérification.
+        if ($validated['type'] === 'signalement_inexistant'
+            && mb_strlen(trim((string) ($validated['texte'] ?? ''))) < 20
+        ) {
+            throw ValidationException::withMessages([
+                'texte' => ["Décrivez pourquoi cet ABC n'existe pas (20 caractères minimum) : ".
+                    'la modération vérifiera avant toute suppression.'],
+            ]);
+        }
+
+        // Ajout / retrait de communes : le payload doit porter les codes.
+        if ($validated['type'] === 'commune_ajout' && empty($validated['communes'])) {
+            throw ValidationException::withMessages([
+                'communes' => ['Sélectionnez au moins une commune à ajouter au périmètre.'],
+            ]);
+        }
+        if ($validated['type'] === 'commune_retrait' && empty($validated['codes'])) {
+            throw ValidationException::withMessages([
+                'codes' => ['Sélectionnez au moins une commune à retirer du périmètre.'],
+            ]);
+        }
+
+        // Garde-fou d'anomalie géographique (commune_ajout) : une commune
+        // très éloignée du périmètre est presque toujours un homonyme mal
+        // choisi — même seuil que la détection des sources officielles. Le
+        // code « anomalie_distance » permet au front de proposer le
+        // formulaire de contact (territoire réellement étendu).
+        if ($validated['type'] === 'commune_ajout') {
+            $loin = [];
+            foreach ($validated['communes'] as $commune) {
+                $detail = $geocode->communeDetail((string) $commune['code']);
+                if ($detail === null || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)) {
+                    continue; // non géocodable : ne peut pas être jugée ici
+                }
+                $d = $anomalies->distanceHorsPerimetre(
+                    $validated['projet_id'],
+                    (float) $detail['lat'],
+                    (float) $detail['lon'],
+                );
+                if ($d !== null) {
+                    $loin[] = $commune['nom'] ?? ($detail['nom'] ?? $commune['code'])
+                        ." ({$commune['code']}, {$d} km)";
+                }
+            }
+            if ($loin !== []) {
+                return response()->json([
+                    'error' => 'Ajout impossible : '.implode(' ; ', $loin)
+                        ." — trop éloignée(s) du périmètre de cet ABC. Si l'ABC couvre réellement ce territoire, décrivez-le via le formulaire de contact.",
+                    'code' => 'anomalie_distance',
+                ], 422);
+            }
         }
 
         $payload = ContributionService::payloadFromInput($validated);
@@ -76,12 +140,22 @@ class ContributionController extends Controller
         // Admin et modérateur (experts de confiance) : la correction est
         // appliquée immédiatement, via le même pipeline que la validation
         // manuelle dans le panneau d'admin (application + journal d'audit,
-        // réversible par « retirer »).
+        // réversible par « retirer »). Un échec d'application (ex. retrait
+        // de toutes les communes d'un ABC) remonte en 422 : la contribution
+        // reste en attente, le message d'erreur est celui du service.
         $autoValidee = $request->user()->hasAnyRole(['admin', 'moderateur']);
+        $details = [];
         if ($autoValidee) {
-            $service->applyContribution($contribution->id, $request->user()->name);
+            $result = $service->applyContribution($contribution->id, $request->user()->name);
+            if (! ($result['ok'] ?? false)) {
+                return response()->json([
+                    'error' => $result['error'] ?? "La correction n'a pas pu être appliquée au projet.",
+                ], 422);
+            }
+            unset($result['ok']);
+            $details = $result;
         }
 
-        return response()->json(['ok' => true, 'id' => $contribution->id, 'auto_validee' => $autoValidee], 201);
+        return response()->json(['ok' => true, 'id' => $contribution->id, 'auto_validee' => $autoValidee] + $details, 201);
     }
 }

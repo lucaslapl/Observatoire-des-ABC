@@ -26,6 +26,9 @@ export function payloadLines(payload) {
         const communes = p.communes.map((c) => (c.nom ? `${c.nom} (${c.code})` : c.code)).join(', ');
         lines.push({ label: 'Communes', value: communes });
     }
+    if (Array.isArray(p.codes) && p.codes.length > 0) {
+        lines.push({ label: 'Communes à retirer', value: p.codes.join(', ') });
+    }
     if (p.source) lines.push({ label: 'Source', value: p.source });
     if (p.note) lines.push({ label: 'Note', value: p.note });
     if (p.lien) lines.push({ label: 'Lien', value: p.lien, link: true });

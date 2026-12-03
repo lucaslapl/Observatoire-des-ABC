@@ -17,7 +17,7 @@ const props = defineProps({
 });
 
 const ETAT_LABEL = { en_attente: 'en attente', validee: 'validée', refusee: 'refusée', annulee: 'annulée', retiree: 'retirée' };
-const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC' };
+const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
 
 const tabs = [
     { key: 'en_attente', label: 'À modérer' },
@@ -50,8 +50,12 @@ const cards = computed(() =>
     }),
 );
 
-async function act(id, action) {
+async function act(c, action) {
     let body = {};
+    if (action === 'valider' && c.type === 'signalement_inexistant') {
+        if (!window.confirm(`Valider ce signalement supprimera « ${c.titre || c.projet_id} » de l'Observatoire `
+            + '(exclusion du prochain collect si le projet vient d\'une source officielle).\nContinuer ?')) return;
+    }
     if (action === 'refuser') {
         const note = window.prompt('Note de refus (optionnelle) :');
         if (note === null) return;
@@ -60,7 +64,7 @@ async function act(id, action) {
     busy.value = true;
     actionMsg.value = '';
     try {
-        await axios.post(`/api/admin/contributions/${id}/${action}`, body);
+        await axios.post(`/api/admin/contributions/${c.id}/${action}`, body);
         actionMsg.value = 'Action effectuée.';
         actionOk.value = true;
         router.reload({ only: ['contributions', 'counts', 'pending'] });
@@ -129,17 +133,35 @@ async function act(id, action) {
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
                     Valider crée ce nouvel ABC (projet, communes, verdict initial) et l'ajoute à la carte.
                 </div>
+                <div v-else-if="c.type === 'signalement_inexistant' && c.statut === 'en_attente'" class="small text-danger mt-1">
+                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                    Valider fait disparaître le projet de l'Observatoire : suppression définitive s'il vient
+                    d'une contribution, exclusion du prochain collect s'il vient d'une source officielle.
+                    Vérifiez le motif avant de valider.
+                </div>
+                <div v-else-if="c.type === 'commune_ajout' && c.statut === 'en_attente'" class="small text-info mt-1">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                    Valider ajoute ces communes au périmètre (codes déjà rattachés ignorés, géocodage automatique).
+                </div>
+                <div v-else-if="c.type === 'commune_retrait' && c.statut === 'en_attente'" class="small text-info mt-1">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                    Valider retire ces communes du périmètre (codes absents du projet ignorés).
+                </div>
                 <div v-if="c.statut === 'en_attente'" class="d-flex gap-2 flex-wrap mt-2">
-                    <button class="btn btn-sm btn-success" :disabled="busy" @click="act(c.id, 'valider')"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Valider</button>
+                    <button class="btn btn-sm btn-success" :disabled="busy" @click="act(c, 'valider')"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Valider</button>
                     <button class="btn btn-sm btn-danger" :disabled="busy" title="Information erronée : la suggestion est rejetée"
-                        @click="act(c.id, 'refuser')"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Refuser</button>
+                        @click="act(c, 'refuser')"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Refuser</button>
                     <button class="btn btn-sm btn-outline-secondary" :disabled="busy" title="Erreur d'envoi ou erreur de l'auteur : la suggestion est annulée"
-                        @click="act(c.id, 'annuler')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Annuler</button>
+                        @click="act(c, 'annuler')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Annuler</button>
                 </div>
                 <div v-else-if="c.statut === 'validee'" class="d-flex gap-2 flex-wrap mt-2">
                     <button class="btn btn-sm btn-warning" :disabled="busy"
-                        :title="c.type === 'nouveau_projet' ? 'Supprime le projet créé (communes et verdict compris) ; la proposition reste tracée' : null"
-                        @click="act(c.id, 'retirer')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer ({{ c.type === 'nouveau_projet' ? 'supprimer le projet' : 'rollback' }})</button>
+                        :title="c.type === 'nouveau_projet' ? 'Supprime le projet créé (communes et verdict compris) ; la proposition reste tracée'
+                            : c.type === 'signalement_inexistant' ? 'Lève l\'exclusion : le projet sera ré-importé au prochain collect (un projet proposé par un contributeur, lui, est irrécupérable)'
+                            : c.type === 'commune_ajout' ? 'Retire les communes ajoutées'
+                            : c.type === 'commune_retrait' ? 'Rétablit les communes retirées'
+                            : 'Rollback de la contribution appliquée'"
+                        @click="act(c, 'retirer')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer ({{ c.type === 'nouveau_projet' ? 'supprimer le projet' : 'rollback' }})</button>
                 </div>
             </div>
         </div>
