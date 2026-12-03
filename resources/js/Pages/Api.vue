@@ -9,7 +9,7 @@ const endpoints = [
     { m: 'GET', p: '/api/v1/communes/{code_insee}', d: 'Fiche d\'une commune et projets liés. GeoJSON possible.' },
     { m: 'GET', p: '/api/v1/departements/{code}', d: 'Synthèse d\'un département : communes et projets couverts.' },
     { m: 'GET', p: '/api/v1/regions/{code}', d: 'Synthèse d\'une région (slug, code INSEE ou libellé).' },
-    { m: 'GET', p: '/api/v1/journal', d: 'Journal public d\'audit : vérifications, contributions validées, fusions — dans le même ordre que sur le site.' },
+    { m: 'GET', p: '/api/v1/journal', d: 'Journal public d\'audit : vérifications, contributions publiées, fusions — dans le même ordre que sur le site.' },
     { m: 'GET', p: '/api/v1/stats', d: 'Compteurs globaux : projets, communes, vérifications, anomalies.' },
     { m: 'GET', p: '/api/v1/communes/{code_insee}/patrimoine', d: 'Patrimoine écologique INPN de la commune : ZNIEFF, sites Natura 2000 et aires protégées, avec attribution MNHN.' },
     { m: 'GET', p: '/api/v1/patrimoine/znieff', d: 'Liste des ZNIEFF touchant au moins une commune ABC (100 par page).' },

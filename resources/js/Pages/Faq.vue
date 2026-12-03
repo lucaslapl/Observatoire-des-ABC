@@ -115,8 +115,9 @@ const faqs = [
                 (dates, statut, structure porteuse), et un ABC absent des sources officielles peut être
                 <strong>proposé comme manquant</strong> depuis la page
                 <a href="/proposer-abc">Proposer un ABC</a>. L'inscription au site est <a href="/register">ouverte</a>
-                (vérification de l'email requise) et donne le rôle de contributeur ; chaque proposition est
-                examinée par une équipe de modération avant d'être appliquée. On peut aussi simplement écrire
+                (vérification de l'email requise) et donne le rôle de contributeur ; chaque correction est
+                <strong>publiée immédiatement</strong> sur la fiche et la carte, puis contrôlée a posteriori
+                par la modération, qui peut la retirer ou la corriger. On peut aussi simplement écrire
                 via la page <a href="/contact">Contact</a>.
             </p>
         `,

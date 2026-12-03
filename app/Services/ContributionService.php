@@ -12,15 +12,28 @@ use App\Support\ApiCache;
 use Illuminate\Support\Carbon;
 
 /**
- * Port de src/contributions.ts : application, refus et retrait de contributions,
- * dans la table verifications, avec journalisation dans audit_log.
+ * Port de src/contributions.ts : application, retrait et correction des
+ * contributions dans la table verifications, avec journalisation dans
+ * audit_log. Modération a posteriori : toute contribution d'un inscrit
+ * vérifié est appliquée immédiatement à sa publication ; admin et
+ * modérateurs peuvent ensuite la retirer ou la corriger.
  */
 class ContributionService
 {
     public const CONTRIBUTION_TYPES = ['statut', 'note', 'lien', 'autre', 'date_debut', 'nouveau_projet', 'commune_ajout', 'commune_retrait', 'signalement_inexistant'];
 
-    /** Plafond de propositions d'ABC en attente par utilisateur (anti-spam). */
-    public const MAX_PROPOSITIONS_EN_ATTENTE = 3;
+    /** Plafond glissant de propositions d'ABC par utilisateur (anti-spam). */
+    public const MAX_PROPOSITIONS_7J = 5;
+
+    /**
+     * Types dont le payload peut être corrigé par un admin ou modérateur
+     * après publication : l'effet se recalcule depuis l'état courant de la
+     * vérification. Les autres types (périmètre, nouveau projet,
+     * signalement) modifient des données trop structurées pour être
+     * rééditées en place : ils se retirent, la correction se refait
+     * directement par la modération.
+     */
+    private const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre'];
 
     public function __construct(
         private DepartementService $departements,
@@ -184,27 +197,67 @@ class ContributionService
         return ['ok' => true];
     }
 
-    public function rejectContribution(int $id, string $admin, ?string $noteAdmin = null): array
+    /**
+     * Modifie une contribution publiée (admin / modérateur, a posteriori) :
+     * remplace le payload par la version corrigée et recalcule l'effet sur
+     * la vérification depuis l'état courant de la fiche — comme si la
+     * correction éditée venait d'être publiée. Le payload d'origine et
+     * l'état avant/après sont journalisés dans audit_log (action
+     * « modifiee »), l'auteur d'origine reste crédité.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{ok: bool, error?: string}
+     */
+    public function modifierContribution(int $id, string $admin, array $payload, ?string $commentaire = null): array
     {
         $c = Contribution::find($id);
         if (! $c) {
             return ['ok' => false, 'error' => 'Contribution introuvable'];
         }
-        if ($c->statut !== 'en_attente') {
-            return ['ok' => false, 'error' => 'Contribution déjà traitée'];
+        if (! in_array($c->type, self::TYPES_MODIFIABLES, true)) {
+            return ['ok' => false, 'error' => 'Ce type de contribution ne peut pas être modifié : '.
+                'retirez-la, puis appliquez la correction directement si besoin.'];
+        }
+        if ($c->statut !== 'validee') {
+            return ['ok' => false, 'error' => 'Seule une contribution publiée peut être modifiée'];
         }
 
+        $ancienPayload = $this->payloadArray($c);
+        $avant = $this->projectStateOf((string) $c->projet_id);
+
+        // Type « autre » : l'ancien texte avait été ajouté à la note en fin
+        // de ligne — on le retire pour que le nouveau texte le remplace.
+        $base = $avant;
+        if ($c->type === 'autre' && trim((string) ($ancienPayload['texte'] ?? '')) !== '') {
+            $base['note'] = $this->retirerLigneTexte($base['note'], (string) $ancienPayload['texte']);
+        }
+
+        $cible = $this->verificationTarget($c->type, $payload, $base);
+        $this->saveVerification((string) $c->projet_id, $cible, $admin);
+
+        if ($c->type === 'date_debut') {
+            $debut = isset($payload['annee_debut_suggeree']) ? (int) $payload['annee_debut_suggeree'] : null;
+            $fin = isset($payload['annee_fin_suggeree']) ? (int) $payload['annee_fin_suggeree'] : null;
+            if ($debut !== null || $fin !== null) {
+                Projet::where('id', $c->projet_id)->update([
+                    'annee_debut' => $debut,
+                    'annee_fin' => $fin,
+                ]);
+            }
+        }
+
+        $apres = $this->projectStateOf((string) $c->projet_id);
         $c->update([
-            'statut' => 'refusee',
+            'payload_json' => $payload,
+            'commentaire' => $commentaire ?? $c->commentaire,
             'traite_par' => $admin,
             'traite_le' => now(),
-            'note_admin' => $noteAdmin,
         ]);
         AuditLog::create([
             'contribution_id' => $id,
-            'action' => 'refusee',
-            'avant' => null,
-            'apres' => null,
+            'action' => 'modifiee',
+            'avant' => json_encode(['payload' => $ancienPayload, 'projet' => $avant]),
+            'apres' => json_encode(['payload' => $payload, 'projet' => $apres]),
             'par_admin' => $admin,
         ]);
 
@@ -212,33 +265,21 @@ class ContributionService
     }
 
     /**
-     * Annule une contribution (erreur d'envoi, erreur utilisateur) :
-     * statut en_attente -> annulee, sans note de modération.
+     * Retire d'une note la ligne ajoutée par une contribution « autre »
+     * (texte libre ajouté à la note), pour la remplacer.
      */
-    public function annulerContribution(int $id, string $admin): array
+    public static function retirerLigneTexte(?string $note, string $texte): ?string
     {
-        $c = Contribution::find($id);
-        if (! $c) {
-            return ['ok' => false, 'error' => 'Contribution introuvable'];
+        if (! $note) {
+            return null;
         }
-        if ($c->statut !== 'en_attente') {
-            return ['ok' => false, 'error' => 'Contribution déjà traitée'];
-        }
+        $cible = trim($texte);
+        $restantes = array_values(array_filter(
+            preg_split('/\r\n|\r|\n/', $note) ?: [],
+            fn (string $ligne) => trim($ligne) !== $cible,
+        ));
 
-        $c->update([
-            'statut' => 'annulee',
-            'traite_par' => $admin,
-            'traite_le' => now(),
-        ]);
-        AuditLog::create([
-            'contribution_id' => $id,
-            'action' => 'annulee',
-            'avant' => null,
-            'apres' => null,
-            'par_admin' => $admin,
-        ]);
-
-        return ['ok' => true];
+        return $restantes === [] ? null : implode("\n", $restantes);
     }
 
     public function revertContribution(int $id, string $admin): array
@@ -699,8 +740,10 @@ class ContributionService
     /**
      * Décode le payload d'une contribution en tableau, qu'il soit déjà
      * décodé par le cast Eloquent ou stocké en chaîne JSON brute.
+     *
+     * @return array<string, mixed>
      */
-    protected function payloadArray(Contribution $c): array
+    public function payloadArray(Contribution $c): array
     {
         $payload = $c->payload_json ?? [];
         $payload = is_array($payload) ? $payload : (json_decode((string) $payload, true) ?: []);

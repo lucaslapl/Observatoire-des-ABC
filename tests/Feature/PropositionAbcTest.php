@@ -15,8 +15,8 @@ use Tests\TestCase;
 
 /**
  * Proposition d'un ABC manquant par un inscrit vérifié (type
- * nouveau_projet) : soumission, garde-fous, modération (le projet n'est
- * créé qu'à la validation) et survie au collect.
+ * nouveau_projet) : publication immédiate (le projet est créé dès la
+ * soumission), garde-fous, retrait a posteriori et survie au collect.
  */
 class PropositionAbcTest extends TestCase
 {
@@ -90,18 +90,24 @@ class PropositionAbcTest extends TestCase
 
     public function test_inscrit_verifie_peut_proposer(): void
     {
+        $this->fakeGeoApi();
         $this->actingAs($this->contributeur)
             ->post('/proposer-abc', $this->proposition())
             ->assertRedirect(route('proposer-abc'));
 
+        // Publication directe : la contribution est validee et le projet
+        // (communes, verdict) créé immédiatement.
         $this->assertDatabaseHas('contributions', [
-            'projet_id' => null,
+            'projet_id' => $this->idCalcule(),
             'user_id' => $this->contributeur->id,
             'type' => 'nouveau_projet',
-            'statut' => 'en_attente',
+            'statut' => 'validee',
             'licence_acceptee' => true,
         ]);
-        $this->assertDatabaseCount('projets', 0);
+        $this->assertDatabaseHas('projets', [
+            'id' => $this->idCalcule(),
+            'source' => 'contribution',
+        ]);
     }
 
     public function test_doublon_exact_refuse(): void
@@ -132,13 +138,15 @@ class PropositionAbcTest extends TestCase
         $this->assertDatabaseCount('contributions', 0);
     }
 
-    public function test_plafond_de_propositions_en_attente(): void
+    public function test_plafond_glissant_de_propositions(): void
     {
-        for ($i = 0; $i < 3; $i++) {
+        // Plafond : 5 propositions d'ABC sur 7 jours glissants. Une
+        // proposition plus ancienne ne compte plus.
+        for ($i = 0; $i < 5; $i++) {
             Contribution::create([
                 'user_id' => $this->contributeur->id,
                 'type' => 'nouveau_projet',
-                'statut' => 'en_attente',
+                'statut' => 'validee',
                 'payload_json' => ['nom' => "ABC exemple {$i}"],
             ]);
         }
@@ -147,23 +155,25 @@ class PropositionAbcTest extends TestCase
             ->post('/proposer-abc', $this->proposition())
             ->assertInvalid('nom');
 
-        $this->assertSame(3, Contribution::where('user_id', $this->contributeur->id)->count());
+        Contribution::query()
+            ->where('user_id', $this->contributeur->id)
+            ->orderBy('id')
+            ->limit(1)
+            ->update(['created_at' => now()->subDays(8)]);
+
+        $this->fakeGeoApi();
+        $this->actingAs($this->contributeur)
+            ->post('/proposer-abc', $this->proposition())
+            ->assertRedirect(route('proposer-abc'));
+
+        $this->assertSame(6, Contribution::where('user_id', $this->contributeur->id)->count());
     }
 
-    public function test_validation_cree_le_projet_ses_communes_et_le_verdict(): void
+    public function test_proposition_cree_le_projet_ses_communes_et_le_verdict(): void
     {
         $this->fakeGeoApi();
         $this->actingAs($this->contributeur)
             ->post('/proposer-abc', $this->proposition());
-
-        $contribution = Contribution::where('type', 'nouveau_projet')->first();
-        $admin = User::factory()->create();
-        $admin->assignRole('admin');
-
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()
-            ->assertJson(['ok' => true]);
 
         $id = $this->idCalcule();
         $this->assertDatabaseHas('projets', [
@@ -185,42 +195,21 @@ class PropositionAbcTest extends TestCase
             'lat' => 43.75,
             'population' => 3000,
         ]);
+        // Le verdict initial crédite l'auteur de la proposition.
         $this->assertDatabaseHas('verifications', [
             'projet_id' => $id,
             'etat' => 'confirme_en_cours',
-            'verifie_par' => $admin->name,
+            'verifie_par' => $this->contributeur->name,
         ]);
         $this->assertDatabaseHas('contributions', [
-            'id' => $contribution->id,
             'projet_id' => $id,
+            'user_id' => $this->contributeur->id,
             'statut' => 'validee',
-            'traite_par' => $admin->name,
+            'traite_par' => $this->contributeur->name,
         ]);
         $this->assertDatabaseHas('audit_log', [
-            'contribution_id' => $contribution->id,
             'action' => 'validee',
-            'par_admin' => $admin->name,
-        ]);
-    }
-
-    public function test_refus_ne_cree_rien(): void
-    {
-        $this->actingAs($this->contributeur)
-            ->post('/proposer-abc', $this->proposition());
-
-        $contribution = Contribution::where('type', 'nouveau_projet')->first();
-        $admin = User::factory()->create();
-        $admin->assignRole('admin');
-
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/refuser", ['note_admin' => 'Non confirmé'])
-            ->assertOk();
-
-        $this->assertDatabaseCount('projets', 0);
-        $this->assertDatabaseHas('contributions', [
-            'id' => $contribution->id,
-            'projet_id' => null,
-            'statut' => 'refusee',
+            'par_admin' => $this->contributeur->name,
         ]);
     }
 
@@ -233,10 +222,6 @@ class PropositionAbcTest extends TestCase
         $contribution = Contribution::where('type', 'nouveau_projet')->first();
         $admin = User::factory()->create();
         $admin->assignRole('admin');
-
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk();
 
         $this->actingAs($admin)
             ->postJson("/api/admin/contributions/{$contribution->id}/retirer")
@@ -255,28 +240,22 @@ class PropositionAbcTest extends TestCase
         ]);
     }
 
-    public function test_projet_valide_survit_au_collect_malgre_projet_id_null(): void
+    public function test_projet_publie_survit_au_collect_malgre_projet_id_null(): void
     {
         $this->fakeGeoApi();
         $this->actingAs($this->contributeur)
             ->post('/proposer-abc', $this->proposition());
 
-        $contribution = Contribution::where('type', 'nouveau_projet')->first();
-        $admin = User::factory()->create();
-        $admin->assignRole('admin');
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk();
-
-        // Une autre proposition en attente (projet_id NULL) et un projet
-        // obsolète sans travail humain : le NOT IN de deleteStaleProjects
-        // doit continuer de supprimer le projet obsolète — un NULL dans la
-        // sous-requête neutraliserait sinon toute suppression — tout en
-        // épargnant l'ABC validé par contribution.
+        // Une contribution retirée (projet_id NULL, retrouvée par la
+        // sous-requête du NOT IN) et un projet obsolète sans travail humain :
+        // le NOT IN de deleteStaleProjects doit continuer de supprimer le
+        // projet obsolète — un NULL dans la sous-requête neutraliserait sinon
+        // toute suppression — tout en épargnant l'ABC publié par
+        // contribution.
         Contribution::create([
             'user_id' => $this->contributeur->id,
             'type' => 'nouveau_projet',
-            'statut' => 'en_attente',
+            'statut' => 'retiree',
             'payload_json' => ['nom' => 'ABC ailleurs'],
         ]);
         Projet::create([
@@ -298,13 +277,6 @@ class PropositionAbcTest extends TestCase
         $this->fakeGeoApi();
         $this->actingAs($this->contributeur)
             ->post('/proposer-abc', $this->proposition());
-
-        $contribution = Contribution::where('type', 'nouveau_projet')->first();
-        $admin = User::factory()->create();
-        $admin->assignRole('admin');
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk();
 
         $response = $this->getJson('/api/abc.geojson')->assertOk();
         $feature = collect($response->json('features'))

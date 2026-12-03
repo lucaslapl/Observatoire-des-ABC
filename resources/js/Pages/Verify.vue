@@ -331,8 +331,8 @@ const save = async (p, f) => {
                 <i class="bi bi-person-plus me-1" aria-hidden="true"></i>
                 Vous consultez la liste publique des projets à vérifier.
                 <a href="/register?raison=contribution">Créez un compte</a> ou
-                <a href="/login">connectez-vous</a> pour suggérer une correction :
-                elle sera examinée par un administrateur avant application.
+                <a href="/login">connectez-vous</a> pour publier une correction :
+                elle sera appliquée immédiatement à la fiche.
             </div>
 
             <div v-if="fache.message" class="alert alert-dismissible fade show pb-2 pt-2" :class="'alert-' + (fache.type || 'info')" role="alert">
@@ -386,7 +386,7 @@ const save = async (p, f) => {
                 « État » sur <b>Vérifiés</b> ou <b>Tous</b>. Une erreur sur un projet confirmé ?
                 <template v-if="peutTrancher">Rouvrez « Modifier le verdict » pour statuer sur le projet, ou « Appliquer une correction » pour corriger une information sans verdict complet.</template>
                 <template v-else-if="isContributeur">Utilisez le bouton « Suggérer une correction » de la ligne concernée — le lien « Signaler une correction » des popups de la carte vous amène directement ici, sur le projet visé.</template>
-                <template v-else>Les membres connectés peuvent envoyer une suggestion, examinée avant application.</template>
+                <template v-else>Les membres connectés peuvent publier une correction, appliquée immédiatement.</template>
             </div>
 
             <div class="table-responsive">
@@ -527,7 +527,8 @@ const save = async (p, f) => {
 
             <p class="foot">
                 <i class="bi bi-lightbulb me-1" aria-hidden="true"></i>Une information erronée ou non vérifiée ? Les membres inscrits
-                peuvent suggérer une correction : elle sera étudiée par un administrateur avant d'être appliquée.
+                peuvent publier une correction : elle est appliquée immédiatement à la fiche et à la carte, puis contrôlée
+                a posteriori par la modération.
                 Votre adresse IP est conservée uniquement à des fins de modération (RGPD).
             </p>
 
@@ -643,7 +644,7 @@ const save = async (p, f) => {
                     <p class="small text-muted mb-3">
                         Ce verdict statue sur le projet à vérifier : ce qu'il est réellement (terminé, en cours,
                         dates…). Il est appliqué immédiatement et affiché sur la fiche et la carte.
-                        La modération des suggestions envoyées par les contributeurs se fait séparément,
+                        Les corrections des contributeurs sont publiées immédiatement aussi : surveillez-les
                         dans le panneau d'administration. Précisez si possible un lien source qui étaye le verdict.
                     </p>
 

@@ -8,7 +8,7 @@ import { STATUT_LABEL, SRC_LABEL } from '../../map/constants.js';
 
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
-    pending: { type: Number, default: 0 },
+    recentes: { type: Number, default: 0 },
     meta: { type: Object, default: null },
 });
 
@@ -49,7 +49,7 @@ async function collect() {
         const statusLines = Object.entries(statusObj).map(([statut, n]) => `${statutLabel(statut)}: ${n}`).join(', ');
         maintenanceMsg.value = `Collecte terminée : ${s.total ?? 0} projets, ${s.communes ?? 0} communes (${s.geocoded ?? 0} géocodées). ${statusLines}`;
         maintenanceOk.value = true;
-        router.reload({ only: ['meta', 'pending'] });
+        router.reload({ only: ['meta', 'recentes'] });
     } catch (e) {
         maintenanceMsg.value = 'Erreur : ' + errMsg(e);
         maintenanceOk.value = false;
@@ -76,7 +76,7 @@ async function flushSitemap() {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :pending="pending">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
         <Seo noindex title="Administration — maintenance" description="Collecte des données, sauvegardes et état des sources." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
             <h1 class="h3 mb-0">Maintenance</h1>

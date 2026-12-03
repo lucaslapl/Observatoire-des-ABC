@@ -4,10 +4,10 @@ import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 
 /*
- * Modal de correction d'un ABC (suggestion contributeur ou application
- * directe admin / modérateur). Utilisé par la worklist /verify (périmètre
- * chargé via l'API v1) et par la fiche d'un ABC (périmètre fourni par le
- * parent, aucune requête) : on reste sur la page courante.
+ * Modal de correction d'un ABC, publiée immédiatement par tout inscrit
+ * vérifié (modération a posteriori). Utilisé par la worklist /verify
+ * (périmètre chargé via l'API v1) et par la fiche d'un ABC (périmètre
+ * fourni par le parent, aucune requête) : on reste sur la page courante.
  */
 const props = defineProps({
     // { id, nom, structure_porteuse?, nb_communes?, communes? }
@@ -29,13 +29,13 @@ const SUGG_TYPES = {
     autre: 'Autre information',
 };
 const SUGG_HELP = {
-    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir…).",
-    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin, le statut et la source sont optionnels. Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »).",
+    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir…), avec la source qui le confirme.",
+    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin et le statut constaté sont optionnels, la source est obligatoire. Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »).",
     note: 'Proposez la note qui devrait remplacer celle affichée.',
     lien: "Indiquez l'URL de la page officielle du projet (actuelle ou plus récente).",
-    commune_ajout: "Une commune manque au périmètre de cet ABC (souvent le cas d'un ABC proposé par un contributeur) : recherchez-la par nom, elle sera ajoutée à la validation. Une commune déjà rattachée est ignorée, une commune trop éloignée du périmètre est refusée (anomalie).",
+    commune_ajout: "Une commune manque au périmètre de cet ABC (souvent le cas d'un ABC proposé par un contributeur) : recherchez-la par nom, elle sera ajoutée immédiatement. Une commune déjà rattachée est ignorée, une commune trop éloignée du périmètre est refusée (anomalie).",
     commune_retrait: "Une commune est rattachée à tort à cet ABC : cochez-la dans la liste du périmètre ci-dessous pour la retirer. Seules les communes réellement rattachées au projet sont proposées.",
-    signalement_inexistant: "Cet ABC est un doublon, une invention ou une ligne erronée d'un fichier officiel : à la validation, le projet disparaît de l'Observatoire (exclu du prochain collect s'il vient d'une source officielle). Justifiez : la modération vérifie avant toute suppression.",
+    signalement_inexistant: "Cet ABC est un doublon, une invention ou une ligne erronée d'un fichier officiel : la fiche disparaît immédiatement de l'Observatoire (exclue du prochain collect si elle vient d'une source officielle). La modération contrôlera a posteriori : justifiez précisément.",
     autre: 'Décrivez la correction à apporter (nom, structure porteuse, communes…).',
 };
 const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir' };
@@ -152,8 +152,8 @@ const onTypeChange = () => {
     if (s.type === 'commune_retrait') chargerPerimetre();
 };
 
-/* Message de retour d'une correction appliquée immédiatement (admin /
-   modérateur) : précis selon le type et le détail renvoyé par l'API. */
+/* Message de retour d'une correction publiée immédiatement : précis selon
+   le type et le détail renvoyé par l'API. */
 const messageApplication = (type, data) => {
     if (type === 'commune_ajout') {
         if (data?.nb_ajoutees === 0) return 'Aucune commune ajoutée : celles proposées étaient déjà rattachées au projet.';
@@ -186,17 +186,28 @@ const envoyer = async () => {
     }
     const body = { projet_id: props.projet.id, type: s.type, accepte_licence: true };
     if (s.commentaire) body.commentaire = s.commentaire;
-    if (s.type === 'statut') body.statut_suggere = s.statut;
+    if (s.type === 'statut') {
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ce statut.';
+            return;
+        }
+        body.statut_suggere = s.statut;
+        body.source = s.source;
+    }
     if (s.type === 'date_debut') {
         const an = Number(s.annee_debut);
         if (!an) {
             s.message = "Veuillez renseigner au moins l'année de début.";
             return;
         }
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ces dates.';
+            return;
+        }
         body.annee_debut_suggeree = an;
         const fin = Number(s.annee_fin);
         if (fin) body.annee_fin_suggeree = fin;
-        if (s.source) body.source = s.source;
+        body.source = s.source;
         if (s.statut_date) body.statut_suggere = s.statut_date;
     }
     if (s.type === 'note') body.note = s.note;
@@ -217,10 +228,10 @@ const envoyer = async () => {
     }
     if (s.type === 'signalement_inexistant') {
         if (s.texte.trim().length < 20) {
-            s.message = "Décrivez pourquoi cet ABC n'existe pas (20 caractères minimum) : la modération vérifie avant toute suppression.";
+            s.message = "Décrivez pourquoi cet ABC n'existe pas (20 caractères minimum) : la fiche sera supprimée immédiatement, la modération contrôlera a posteriori.";
             return;
         }
-        if (props.peutTrancher && !window.confirm(`Appliquer ce signalement supprimera définitivement le projet « ${props.projet.nom} » de l'Observatoire.\nContinuer ?`)) return;
+        if (!window.confirm(`Appliquer ce signalement supprimera définitivement la fiche « ${props.projet.nom} » de l'Observatoire.\nContinuer ?`)) return;
         body.texte = s.texte;
     }
     if (s.type === 'autre') {
@@ -237,12 +248,8 @@ const envoyer = async () => {
         s.commentaire = '';
         s.communes = [];
         s.texte = '';
-        if (resp.data?.auto_validee) {
-            s.message = messageApplication(s.type, resp.data);
-            emit('appliquee', { type: s.type, message: s.message, data: resp.data });
-        } else {
-            s.message = 'Merci, suggestion envoyée : elle sera examinée par un administrateur avant application.';
-        }
+        s.message = messageApplication(s.type, resp.data);
+        emit('appliquee', { type: s.type, message: s.message, data: resp.data });
     } catch (err) {
         const statut = err.response?.status;
         // Commune trop éloignée du périmètre (anomalie) : le formulaire de
@@ -284,7 +291,8 @@ const envoyer = async () => {
                     avec trace d'audit (réversible depuis le panneau d'administration).
                 </template>
                 <template v-else>
-                    La suggestion sera examinée par un administrateur avant d'être appliquée.
+                    Votre correction sera publiée immédiatement sur la fiche et la carte ; la modération
+                    peut ensuite la corriger ou la retirer si elle ne respecte pas les règles.
                 </template>
             </p>
 
@@ -305,6 +313,8 @@ const envoyer = async () => {
                 <select class="form-select" v-model="s.statut">
                     <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
                 </select>
+                <label class="form-label small mb-1 mt-2">Source <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" placeholder="Page ou document qui confirme ce statut (https://…)" v-model="s.source" />
             </div>
             <template v-if="s.type === 'date_debut'">
                 <div class="d-flex gap-2 mb-3">
@@ -318,7 +328,7 @@ const envoyer = async () => {
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small mb-1">Source <span class="text-muted">(page confirmant les dates, optionnelle)</span></label>
+                    <label class="form-label small mb-1">Source <span class="text-danger">*</span> <span class="text-muted">(page confirmant les dates)</span></label>
                     <input type="text" class="form-control" placeholder="https://…" v-model="s.source" />
                 </div>
                 <div class="mb-3">
@@ -413,7 +423,7 @@ const envoyer = async () => {
 
             <div class="mb-3">
                 <label class="form-label small mb-1">Commentaire pour la modération <span class="text-muted">(optionnel)</span></label>
-                <input type="text" class="form-control" placeholder="Contexte utile à l'administrateur qui examinera la suggestion" v-model="s.commentaire" />
+                <input type="text" class="form-control" placeholder="Contexte utile à la modération qui contrôlera votre contribution" v-model="s.commentaire" />
             </div>
 
             <div class="form-check small mb-3">
@@ -437,7 +447,7 @@ const envoyer = async () => {
             <div class="d-flex justify-content-end gap-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('fermer')">Fermer</button>
                 <button type="button" class="btn btn-sm btn-success" :disabled="s.sending" @click="envoyer()">
-                    {{ s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Envoyer la suggestion') }}
+                    {{ s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Publier la correction') }}
                 </button>
             </div>
         </div>

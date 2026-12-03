@@ -309,9 +309,9 @@ onBeforeUnmount(() => {
                                     Une erreur ou une information incomplète sur cette fiche ?
                                 </h2>
                                 <p class="small text-muted mb-0">
-                                    <template v-if="peutSuggerer">Votre suggestion sera examinée par un administrateur avant d'être appliquée.</template>
-                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour pouvoir suggérer une correction.</template>
-                                    <template v-else>La création d'un compte est nécessaire pour suggérer une correction : <Link href="/register?raison=contribution">créez un compte</Link> ou <a href="/login">connectez-vous</a>.</template>
+                                    <template v-if="peutSuggerer">Votre correction est publiée immédiatement sur la fiche et la carte ; la modération peut ensuite la retirer ou la corriger.</template>
+                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour pouvoir publier une correction.</template>
+                                    <template v-else>La création d'un compte est nécessaire pour publier une correction : <Link href="/register?raison=contribution">créez un compte</Link> ou <a href="/login">connectez-vous</a>.</template>
                                 </p>
                             </div>
                             <button
@@ -333,7 +333,7 @@ onBeforeUnmount(() => {
                                 v-if="peutSuggerer"
                                 type="button"
                                 class="btn btn-outline-danger btn-sm text-nowrap ms-1"
-                                title="Signaler un doublon, une invention ou une ligne erronée d'un fichier officiel : la modération vérifie avant toute suppression"
+                                title="Signaler un doublon, une invention ou une ligne erronée d'un fichier officiel : la fiche sera supprimée immédiatement, la modération contrôlera a posteriori"
                                 @click="ouvrirCorrection('signalement_inexistant')"
                             >
                                 <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Cet ABC n'existe pas

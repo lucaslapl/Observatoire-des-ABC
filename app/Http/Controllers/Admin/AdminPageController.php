@@ -40,7 +40,12 @@ class AdminPageController extends Controller
     {
         return [
             'isAdmin' => auth()->user()->hasRole('admin'),
-            'pending' => Contribution::where('statut', 'en_attente')->count(),
+            // Signal de surveillance : contributions publiées au cours des
+            // 24 dernières heures (il n'y a plus de file de modération).
+            'recentes' => Contribution::query()
+                ->where('statut', 'validee')
+                ->where('created_at', '>=', now()->subDay())
+                ->count(),
         ];
     }
 
@@ -53,9 +58,9 @@ class AdminPageController extends Controller
 
     public function contributions(Request $request): Response
     {
-        $statut = (string) $request->query('statut', 'en_attente');
-        if (! in_array($statut, ['en_attente', 'validee', 'historique', 'toutes'], true)) {
-            $statut = 'en_attente';
+        $statut = (string) $request->query('statut', 'validee');
+        if (! in_array($statut, ['validee', 'historique', 'toutes'], true)) {
+            $statut = 'validee';
         }
 
         $query = Contribution::query()
@@ -69,14 +74,13 @@ class AdminPageController extends Controller
                 'verifications.note as verif_note',
                 'verifications.lien as verif_lien',
             ])
-            ->orderByRaw("CASE contributions.statut WHEN 'en_attente' THEN 0 WHEN 'validee' THEN 1 ELSE 2 END")
             ->orderByDesc('contributions.created_at');
 
-        if ($statut === 'en_attente') {
-            $query->where('contributions.statut', 'en_attente');
-        } elseif ($statut === 'validee') {
+        if ($statut === 'validee') {
             $query->where('contributions.statut', 'validee');
         } elseif ($statut === 'historique') {
+            // Restes de l'ancienne file (refusee/annulee) et retraits :
+            // contributions sans effet sur les fiches publiées.
             $query->whereIn('contributions.statut', ['refusee', 'annulee', 'retiree']);
         }
 
@@ -95,7 +99,6 @@ class AdminPageController extends Controller
             ->toBase()
             ->selectRaw(
                 'COUNT(*) as toutes, '
-                ."SUM(CASE WHEN statut = 'en_attente' THEN 1 ELSE 0 END) as en_attente, "
                 ."SUM(CASE WHEN statut = 'validee' THEN 1 ELSE 0 END) as validee, "
                 ."SUM(CASE WHEN statut IN ('refusee', 'annulee', 'retiree') THEN 1 ELSE 0 END) as historique"
             )
@@ -106,7 +109,6 @@ class AdminPageController extends Controller
             'statut' => $statut,
             'counts' => [
                 'toutes' => (int) $counts->toutes,
-                'en_attente' => (int) $counts->en_attente,
                 'validee' => (int) $counts->validee,
                 'historique' => (int) $counts->historique,
             ],

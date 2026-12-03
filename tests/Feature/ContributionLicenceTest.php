@@ -52,6 +52,7 @@ class ContributionLicenceTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'statut',
             'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/fin-du-projet',
             'accepte_licence' => true,
         ]);
 
@@ -59,7 +60,7 @@ class ContributionLicenceTest extends TestCase
 
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,
-            'statut' => 'en_attente',
+            'statut' => 'validee',
             'licence_acceptee' => true,
         ]);
     }
@@ -70,6 +71,7 @@ class ContributionLicenceTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'statut',
             'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/fin-du-projet',
         ]);
 
         $response->assertCreated();
@@ -88,6 +90,7 @@ class ContributionLicenceTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'statut',
             'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/fin-du-projet',
             'accepte_licence' => 'peut-être',
         ]);
 

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
+use App\Services\ContributionService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -91,7 +92,7 @@ class ModerateurAccessTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('contributions')
                 ->has('counts')
-                ->where('statut', 'en_attente'));
+                ->where('statut', 'validee'));
 
         $this->actingAs($admin)->get('/admin/journaux')
             ->assertOk()
@@ -140,12 +141,33 @@ class ModerateurAccessTest extends TestCase
                 ->where('journalVerifications.data.0.date', '2026-12-01 11:00:00'));
     }
 
-    public function test_moderateur_peut_valider_une_contribution(): void
+    public function test_moderateur_peut_retirer_une_contribution_publiee(): void
     {
         $id = $this->createContribution();
+        app(ContributionService::class)->applyContribution($id, 'publication');
 
         $this->actingAs($this->moderateur)
-            ->postJson("/api/admin/contributions/{$id}/valider")
+            ->postJson("/api/admin/contributions/{$id}/retirer")
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $this->assertDatabaseHas('contributions', [
+            'id' => $id,
+            'statut' => 'retiree',
+            'traite_par' => $this->moderateur->name,
+        ]);
+    }
+
+    public function test_moderateur_peut_modifier_une_contribution_publiee(): void
+    {
+        $id = $this->createContribution();
+        app(ContributionService::class)->applyContribution($id, 'publication');
+
+        $this->actingAs($this->moderateur)
+            ->postJson("/api/admin/contributions/{$id}/modifier", [
+                'statut_suggere' => 'en_cours',
+                'source' => 'https://example.org/encore-en cours',
+            ])
             ->assertOk()
             ->assertJson(['ok' => true]);
 
@@ -156,22 +178,12 @@ class ModerateurAccessTest extends TestCase
         ]);
         $this->assertDatabaseHas('verifications', [
             'projet_id' => $this->projetId,
-            'etat' => 'confirme_termine',
+            'etat' => 'confirme_en_cours',
         ]);
-    }
-
-    public function test_moderateur_peut_refuser_une_contribution(): void
-    {
-        $id = $this->createContribution();
-
-        $this->actingAs($this->moderateur)
-            ->postJson("/api/admin/contributions/{$id}/refuser", ['note_admin' => 'source insuffisante'])
-            ->assertOk();
-
-        $this->assertDatabaseHas('contributions', [
-            'id' => $id,
-            'statut' => 'refusee',
-            'note_admin' => 'source insuffisante',
+        $this->assertDatabaseHas('audit_log', [
+            'contribution_id' => $id,
+            'action' => 'modifiee',
+            'par_admin' => $this->moderateur->name,
         ]);
     }
 
@@ -362,7 +374,7 @@ class ModerateurAccessTest extends TestCase
                 'commentaire' => 'Source : bulletin communal 2024',
             ])
             ->assertCreated()
-            ->assertJson(['ok' => true, 'auto_validee' => true]);
+            ->assertJson(['ok' => true, 'publiee' => true]);
 
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,

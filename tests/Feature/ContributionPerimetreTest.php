@@ -7,6 +7,7 @@ use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
+use App\Services\ContributionService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -15,8 +16,8 @@ use Tests\TestCase;
 /**
  * Corrections du périmètre géographique proposées par des contributeurs :
  * ajout / retrait de communes et signalement « cet ABC n'existe pas »,
- * modérés comme toute contribution, ou appliqués directement par un
- * admin / modérateur (auto-validation).
+ * publiées immédiatement à la soumission (modération a posteriori) et
+ * réversibles par un admin / modérateur depuis le panneau.
  */
 class ContributionPerimetreTest extends TestCase
 {
@@ -85,24 +86,38 @@ class ContributionPerimetreTest extends TestCase
         ])]);
     }
 
+    /**
+     * Applique une contribution directement via le service : le pipeline
+     * d'application appelé à la publication (tout compte vérifié), sans
+     * passer par la couche HTTP.
+     */
+    private function publier(Contribution $c, ?User $par = null): array
+    {
+        $par ??= $this->admin;
+
+        return app(ContributionService::class)->applyContribution($c->id, $par->name);
+    }
+
     /* ---------------- Ajout de commune ---------------- */
 
-    public function test_contributeur_propose_un_ajout_de_commune_en_attente(): void
+    public function test_contributeur_ajout_de_commune_publie_immediatement(): void
     {
+        $this->fakeGeoApi();
         $this->actingAs($this->contributeur)->postJson('/api/contributions', [
             'projet_id' => $this->projetId,
             'type' => 'commune_ajout',
             'communes' => [['code' => '34330', 'nom' => 'Causse-de-la-Selle']],
             'commentaire' => 'Commune du même EPCI, citée dans le diagnostic ABC.',
-        ])->assertCreated()->assertJson(['auto_validee' => false]);
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
 
+        // Publication directe : la contribution est validee et la commune
+        // apparaît immédiatement dans le périmètre.
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,
             'type' => 'commune_ajout',
-            'statut' => 'en_attente',
+            'statut' => 'validee',
         ]);
-        // Rien n'est appliqué avant la validation par la modération.
-        $this->assertDatabaseMissing('communes', [
+        $this->assertDatabaseHas('communes', [
             'projet_id' => $this->projetId,
             'code_geographique' => '34330',
         ]);
@@ -120,9 +135,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertDatabaseHas('communes', [
             'projet_id' => $this->projetId,
@@ -154,9 +167,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertSame(1, Commune::where('projet_id', $this->projetId)
             ->where('code_geographique', '34281')->count());
@@ -174,7 +185,7 @@ class ContributionPerimetreTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'commune_ajout',
             'communes' => [['code' => '34330', 'nom' => 'Causse-de-la-Selle']],
-        ])->assertCreated()->assertJson(['ok' => true, 'auto_validee' => true, 'nb_ajoutees' => 1]);
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true, 'nb_ajoutees' => 1]);
 
         $this->assertDatabaseHas('communes', [
             'projet_id' => $this->projetId,
@@ -182,10 +193,11 @@ class ContributionPerimetreTest extends TestCase
         ]);
     }
 
-    public function test_admin_auto_application_echouee_remonte_lerreur(): void
+    public function test_application_echouee_remonte_lerreur_et_ne_publie_rien(): void
     {
         // ABC mono-communal : le retrait de l'unique commune est refusé par
-        // le service — l'auto-validation admin ne doit pas répondre « ok ».
+        // le service — la publication ne doit pas répondre « ok », quelque
+        // soit le rôle de l'auteur.
         Projet::create([
             'id' => 'abc-mono-communal',
             'nom' => 'ABC Mono Communal',
@@ -215,13 +227,9 @@ class ContributionPerimetreTest extends TestCase
             'Impossible de retirer toutes les communes',
             (string) $response->json('error')
         );
-        // La contribution reste en attente : la modération peut la refuser,
-        // et la commune est toujours là.
-        $this->assertDatabaseHas('contributions', [
-            'projet_id' => 'abc-mono-communal',
-            'type' => 'commune_retrait',
-            'statut' => 'en_attente',
-        ]);
+        // Rien n'est publié : la contribution non applicable n'est pas
+        // conservée, et la commune est toujours là.
+        $this->assertDatabaseCount('contributions', 0);
         $this->assertDatabaseHas('communes', [
             'projet_id' => 'abc-mono-communal',
             'code_geographique' => '56260',
@@ -239,9 +247,7 @@ class ContributionPerimetreTest extends TestCase
             'payload_json' => ['communes' => [['code' => '34330']]],
             'statut' => 'en_attente',
         ]);
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk();
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->actingAs($this->admin)
             ->postJson("/api/admin/contributions/{$contribution->id}/retirer")
@@ -270,9 +276,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertDatabaseMissing('communes', [
             'projet_id' => $this->projetId,
@@ -301,9 +305,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertDatabaseHas('communes', [
             'projet_id' => $this->projetId,
@@ -340,15 +342,16 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertStatus(400);
+        $result = $this->publier($contribution);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('Impossible de retirer toutes les communes', $result['error']);
 
         $this->assertDatabaseHas('communes', [
             'projet_id' => 'abc-mono-communal',
             'code_geographique' => '56260',
         ]);
-        // La contribution reste en attente : la modération peut la refuser.
+        // Non appliquée : la contribution reste en attente (aucune
+        // publication n'a eu lieu).
         $this->assertDatabaseHas('contributions', [
             'id' => $contribution->id,
             'statut' => 'en_attente',
@@ -376,9 +379,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertDatabaseMissing('projets', ['id' => $this->projetId]);
         $this->assertDatabaseMissing('communes', ['projet_id' => $this->projetId]);
@@ -410,9 +411,7 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->assertDatabaseMissing('projets', ['id' => 'abc-invente']);
         // Venu d'une contribution, rien ne le recréera : pas d'exclusion.
@@ -437,9 +436,7 @@ class ContributionPerimetreTest extends TestCase
             'payload_json' => ['texte' => 'Ligne erronée du fichier officiel data.gouv'],
             'statut' => 'en_attente',
         ]);
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk();
+        $this->assertTrue($this->publier($contribution)['ok']);
 
         $this->actingAs($this->admin)
             ->postJson("/api/admin/contributions/{$contribution->id}/retirer")
@@ -461,7 +458,7 @@ class ContributionPerimetreTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'signalement_inexistant',
             'texte' => 'Doublon de « ABC Test Ville » déjà recensé sous un autre nom',
-        ])->assertCreated()->assertJson(['ok' => true, 'auto_validee' => true]);
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
 
         $this->assertDatabaseMissing('projets', ['id' => $this->projetId]);
         $this->assertDatabaseHas('project_exclusions', ['projet_id' => $this->projetId]);
@@ -537,7 +534,7 @@ class ContributionPerimetreTest extends TestCase
         ]);
     }
 
-    public function test_validation_moderee_d_un_ajout_trop_eloignee_refusee(): void
+    public function test_application_d_un_ajout_trop_eloignee_refusee(): void
     {
         // La suggestion a été déposée quand le garde-fou laissait passer :
         // la validation par la modération revérifie la distance.
@@ -558,15 +555,17 @@ class ContributionPerimetreTest extends TestCase
             'statut' => 'en_attente',
         ]);
 
-        $this->actingAs($this->admin)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertStatus(400);
+        // Garde-fou défensif du service : la distance est revérifiée à
+        // l'application, même si la saisie avait laissé passer la commune.
+        $result = $this->publier($contribution);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('géographiquement incohérente', $result['error']);
 
         $this->assertDatabaseMissing('communes', [
             'projet_id' => $this->projetId,
             'code_geographique' => '62041',
         ]);
-        // La contribution reste en attente : la modération peut la refuser.
+        // Non appliquée : la contribution reste en attente.
         $this->assertDatabaseHas('contributions', [
             'id' => $contribution->id,
             'statut' => 'en_attente',
@@ -626,7 +625,12 @@ class ContributionPerimetreTest extends TestCase
 
         $this->assertDatabaseHas('contributions', [
             'type' => 'nouveau_projet',
-            'statut' => 'en_attente',
+            'statut' => 'validee',
+        ]);
+        // Publication directe : le projet est créé immédiatement.
+        $this->assertDatabaseHas('projets', [
+            'id' => 'abc-de-saint-mathieu',
+            'source' => 'contribution',
         ]);
     }
 }

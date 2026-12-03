@@ -166,7 +166,7 @@ class HomeChangelogTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(
             fn (Assert $page) => $page->has('journal.items', 1)
-                ->where('journal.items.0.label', 'Dates corrigées (contribution validée)')
+                ->where('journal.items.0.label', 'Dates corrigées (contribution publiée)')
                 ->where('journal.items.0.projet_nom', $projet->nom)
                 ->where('journal.items.0.projet_slug', $projet->slug)
                 ->where('journal.items.0.auteur', 'Jane Doe')
@@ -238,7 +238,7 @@ class HomeChangelogTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(
             fn (Assert $page) => $page->has('journal.items', 1)
-                ->where('journal.items.0.label', 'Dates corrigées (contribution validée)')
+                ->where('journal.items.0.label', 'Dates corrigées (contribution publiée)')
                 ->where('journal.items.0.auteur', 'un contributeur anonyme')
         );
     }
@@ -278,7 +278,7 @@ class HomeChangelogTest extends TestCase
                 ->where('projet.historique.0.label', 'Dates confirmées')
                 ->where('projet.historique.0.detail', '2019-2023')
                 ->where('projet.historique.0.auteur', 'test')
-                ->where('projet.historique.1.label', 'Statut corrigé (contribution validée)')
+                ->where('projet.historique.1.label', 'Statut corrigé (contribution publiée)')
                 ->where('projet.historique.1.auteur', 'Jane Doe')
         );
     }
@@ -299,45 +299,32 @@ class HomeChangelogTest extends TestCase
     }
 
     /**
-     * Le journal public ne montre une correction de contributeur qu'une fois
-     * validée par un admin ou un modérateur : une suggestion en attente n'y
-     * figure jamais, ni sur l'accueil ni dans l'historique de la fiche.
+     * Le journal public montre une correction de contributeur dès sa
+     * publication (immédiate), attribuée à son auteur — ni avant (rien
+     * publié), ni anonymement.
      */
-    public function test_une_suggestion_n_apparait_au_journal_qu_une_fois_validee(): void
+    public function test_une_suggestion_apparait_au_journal_des_sa_publication(): void
     {
         $this->seed(RolePermissionSeeder::class);
         $projet = $this->projet('abc-vannes', 'ABC de Vannes');
 
         $contributeur = User::factory()->create(['name' => 'Contributeur Y']);
         $contributeur->assignRole('contributeur');
-        $moderateur = User::factory()->create(['name' => 'Modérateur X']);
-        $moderateur->assignRole('moderateur');
 
         $this->actingAs($contributeur)->postJson('/api/contributions', [
             'projet_id' => $projet->id,
             'type' => 'date_debut',
             'annee_debut_suggeree' => 2019,
+            'source' => 'https://exemple.fr/dates',
         ])->assertCreated();
 
-        // Suggestion en attente : invisible du journal et de l'historique.
-        $this->get('/')->assertOk()->assertInertia(
-            fn (Assert $page) => $page->where('journal.total', 0)->has('journal.items', 0)
-        );
-        $this->get('/abc/'.$projet->slug)->assertOk()->assertInertia(
-            fn (Assert $page) => $page->has('projet.historique', 0)
-        );
-
-        // Validation par un modérateur : la correction entre au journal,
-        // attribuée à son auteur.
+        // Publication directe : la correction entre immédiatement au
+        // journal, attribuée à son auteur.
         $contribution = Contribution::firstOrFail();
-        $this->actingAs($moderateur)
-            ->postJson("/api/admin/contributions/{$contribution->id}/valider")
-            ->assertOk()
-            ->assertJson(['ok' => true]);
 
         $this->get('/')->assertOk()->assertInertia(
             fn (Assert $page) => $page->has('journal.items', 1)
-                ->where('journal.items.0.label', 'Dates corrigées (contribution validée)')
+                ->where('journal.items.0.label', 'Dates corrigées (contribution publiée)')
                 ->where('journal.items.0.auteur', $contributeur->name)
         );
         $this->get('/abc/'.$projet->slug)->assertOk()->assertInertia(

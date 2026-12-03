@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AdminLayout from '../../Components/Admin/AdminLayout.vue';
@@ -10,19 +10,21 @@ import { parsePayload, payloadLines } from '../../utils/contributionDisplay.js';
 
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
-    pending: { type: Number, default: 0 },
+    recentes: { type: Number, default: 0 },
     contributions: { type: Object, required: true },
-    statut: { type: String, default: 'en_attente' },
+    statut: { type: String, default: 'validee' },
     counts: { type: Object, default: () => ({}) },
 });
 
-const ETAT_LABEL = { en_attente: 'en attente', validee: 'validée', refusee: 'refusée', annulee: 'annulée', retiree: 'retirée' };
+const ETAT_LABEL = { validee: 'publiée', retiree: 'retirée', refusee: 'refusée', annulee: 'annulée', en_attente: 'en attente' };
 const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
+const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter' };
+// Types éditables depuis le panneau (même liste que ContributionService::TYPES_MODIFIABLES).
+const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre'];
 
 const tabs = [
-    { key: 'en_attente', label: 'À modérer' },
-    { key: 'validee', label: 'Appliquées' },
-    { key: 'historique', label: 'Annulées / refusées / retirées' },
+    { key: 'validee', label: 'Publiées' },
+    { key: 'historique', label: 'Retirées / historique' },
     { key: 'toutes', label: 'Toutes' },
 ];
 
@@ -41,33 +43,31 @@ const cards = computed(() =>
         const raw = parsePayload(c.payload_json);
         return {
             ...c,
-            // Proposition d'ABC manquant : pas de projet avant validation,
-            // le nom proposé tient lieu d'intitulé de fiche.
+            // Proposition d'ABC manquant non encore rattachée : le nom
+            // proposé tient lieu d'intitulé de fiche.
             titre: c.projet_nom || (c.type === 'nouveau_projet' ? raw.nom : c.projet_id),
             raw,
             payload: payloadLines(raw),
+            modifiable: c.statut === 'validee' && TYPES_MODIFIABLES.includes(c.type),
         };
     }),
 );
 
 async function act(c, action) {
     let body = {};
-    if (action === 'valider' && c.type === 'signalement_inexistant') {
-        if (!window.confirm(`Valider ce signalement supprimera « ${c.titre || c.projet_id} » de l'Observatoire `
-            + '(exclusion du prochain collect si le projet vient d\'une source officielle).\nContinuer ?')) return;
-    }
-    if (action === 'refuser') {
-        const note = window.prompt('Note de refus (optionnelle) :');
-        if (note === null) return;
-        body = { note_admin: note };
+    if (action === 'retirer') {
+        const confirmer = window.confirm(`Retirer cette contribution ${
+            c.type === 'nouveau_projet' ? '(le projet créé, ses communes et son verdict seront supprimés)' : '(son effet sur la fiche sera annulé)'
+        } ?`);
+        if (!confirmer) return;
     }
     busy.value = true;
     actionMsg.value = '';
     try {
-        await axios.post(`/api/admin/contributions/${c.id}/${action}`, body);
-        actionMsg.value = 'Action effectuée.';
+        const r = await axios.post(`/api/admin/contributions/${c.id}/${action}`, body);
+        actionMsg.value = r.data?.message || 'Action effectuée.';
         actionOk.value = true;
-        router.reload({ only: ['contributions', 'counts', 'pending'] });
+        router.reload({ only: ['contributions', 'counts', 'recentes'] });
     } catch (e) {
         actionMsg.value = 'Erreur : ' + errMsg(e);
         actionOk.value = false;
@@ -75,15 +75,112 @@ async function act(c, action) {
         busy.value = false;
     }
 }
+
+/* Édition d'une contribution publiée (types simples) : le payload corrigé
+   est renvoyé à /modifier, le back recalcule l'effet sur la fiche. */
+const edition = reactive({ id: null, sending: false, message: '', ok: true });
+const champs = reactive({});
+
+const ouvrirEdition = (c) => {
+    edition.id = c.id;
+    edition.message = '';
+    edition.ok = true;
+    champs.statut_suggere = c.raw.statut_suggere || 'termine';
+    champs.annee_debut = c.raw.annee_debut_suggeree || '';
+    champs.annee_fin = c.raw.annee_fin_suggeree || '';
+    champs.statut_date = c.raw.statut_suggere || '';
+    champs.source = c.raw.source || '';
+    champs.note = c.raw.note || '';
+    champs.lien = c.raw.lien || '';
+    champs.texte = c.raw.texte || '';
+    champs.commentaire = c.commentaire || '';
+};
+
+const envoyerEdition = async () => {
+    if (edition.id == null || edition.sending) return;
+    const c = cards.value.find((x) => x.id === edition.id);
+    if (!c) return;
+
+    const body = {};
+    if (c.type === 'statut') {
+        body.statut_suggere = champs.statut_suggere;
+        body.source = champs.source;
+        if (!champs.source.trim()) {
+            edition.ok = false;
+            edition.message = 'Une source est obligatoire pour une correction de statut.';
+            return;
+        }
+    }
+    if (c.type === 'date_debut') {
+        if (!champs.annee_debut) {
+            edition.ok = false;
+            edition.message = "L'année de début est obligatoire.";
+            return;
+        }
+        body.annee_debut_suggeree = Number(champs.annee_debut);
+        if (champs.annee_fin) body.annee_fin_suggeree = Number(champs.annee_fin);
+        if (champs.statut_date) body.statut_suggere = champs.statut_date;
+        body.source = champs.source;
+        if (!champs.source.trim()) {
+            edition.ok = false;
+            edition.message = 'Une source est obligatoire pour une correction de dates.';
+            return;
+        }
+    }
+    if (c.type === 'note') {
+        if (!champs.note.trim()) {
+            edition.ok = false;
+            edition.message = 'La note ne peut pas être vide.';
+            return;
+        }
+        body.note = champs.note;
+    }
+    if (c.type === 'lien') {
+        if (!champs.lien.trim()) {
+            edition.ok = false;
+            edition.message = 'Le lien ne peut pas être vide.';
+            return;
+        }
+        body.lien = champs.lien;
+    }
+    if (c.type === 'autre') {
+        if (!champs.texte.trim()) {
+            edition.ok = false;
+            edition.message = 'Le texte ne peut pas être vide.';
+            return;
+        }
+        body.texte = champs.texte;
+    }
+    if (champs.commentaire !== (c.commentaire || '')) body.commentaire = champs.commentaire || '';
+
+    edition.sending = true;
+    edition.message = '';
+    try {
+        await axios.post(`/api/admin/contributions/${edition.id}/modifier`, body);
+        edition.id = null;
+        actionMsg.value = 'Contribution corrigée : la fiche a été mise à jour.';
+        actionOk.value = true;
+        router.reload({ only: ['contributions', 'counts', 'recentes'] });
+    } catch (e) {
+        edition.ok = false;
+        edition.message = 'Erreur : ' + errMsg(e);
+    } finally {
+        edition.sending = false;
+    }
+};
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :pending="pending">
-        <Seo noindex title="Administration — contributions" description="Modération des contributions de l'Observatoire des ABC." />
-        <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+        <Seo noindex title="Administration — contributions" description="Registre des contributions publiées de l'Observatoire des ABC." />
+        <div class="d-flex flex-wrap align-items-baseline gap-2 mb-1">
             <h1 class="h3 mb-0">Contributions</h1>
-            <span class="text-muted">modération des suggestions du public</span>
+            <span class="text-muted">surveillance des contributions publiées par les inscrits</span>
         </div>
+        <p class="text-muted small mb-3">
+            Les contributions des inscrits vérifiés sont publiées immédiatement, sans file de modération.
+            Vous pouvez les corriger ou les retirer a posteriori ; toute action est journalisée dans les journaux d'audit.
+        </p>
 
         <ul class="nav nav-tabs mb-3">
             <li v-for="t in tabs" :key="t.key" class="nav-item">
@@ -123,45 +220,102 @@ async function act(c, action) {
                     </template>
                 </div>
                 <div v-if="c.note_admin" class="small text-muted mt-1">Note admin : {{ c.note_admin }}</div>
-                <div v-if="c.traite_par" class="small text-muted">Traité par {{ c.traite_par }} le {{ c.traite_le }}</div>
+                <div v-if="c.traite_par" class="small text-muted">{{ c.traite_par }} le {{ c.traite_le }}</div>
                 <div v-if="c.verif_etat && c.verif_etat !== 'a_verifier'" class="small text-muted">
                     Verdict actuel : {{ verdictLabel(c.verif_etat) }}
                     <template v-if="c.verif_note"> — {{ c.verif_note }}</template>
                     <template v-if="c.verif_lien"> · <a :href="c.verif_lien" target="_blank" rel="noopener">Lien source</a></template>
                 </div>
-                <div v-if="c.type === 'nouveau_projet' && c.statut === 'en_attente'" class="small text-info mt-1">
+                <div v-if="c.type === 'nouveau_projet' && c.statut === 'validee'" class="small text-info mt-1">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-                    Valider crée ce nouvel ABC (projet, communes, verdict initial) et l'ajoute à la carte.
+                    ABC créé par cette proposition : « Retirer » supprime le projet, ses communes et son verdict
+                    (la proposition reste tracée dans l'historique).
                 </div>
-                <div v-else-if="c.type === 'signalement_inexistant' && c.statut === 'en_attente'" class="small text-danger mt-1">
-                    <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
-                    Valider fait disparaître le projet de l'Observatoire : suppression définitive s'il vient
-                    d'une contribution, exclusion du prochain collect s'il vient d'une source officielle.
-                    Vérifiez le motif avant de valider.
-                </div>
-                <div v-else-if="c.type === 'commune_ajout' && c.statut === 'en_attente'" class="small text-info mt-1">
+                <div v-else-if="c.type === 'signalement_inexistant' && c.statut === 'validee'" class="small text-info mt-1">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-                    Valider ajoute ces communes au périmètre (codes déjà rattachés ignorés, géocodage automatique).
+                    Signalement appliqué : le projet a disparu de l'Observatoire. « Retirer » lève l'exclusion
+                    (projet ré-importé au prochain collect) ; un ABC proposé par un contributeur, lui, est irrécupérable.
                 </div>
-                <div v-else-if="c.type === 'commune_retrait' && c.statut === 'en_attente'" class="small text-info mt-1">
-                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
-                    Valider retire ces communes du périmètre (codes absents du projet ignorés).
-                </div>
-                <div v-if="c.statut === 'en_attente'" class="d-flex gap-2 flex-wrap mt-2">
-                    <button class="btn btn-sm btn-success" :disabled="busy" @click="act(c, 'valider')"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Valider</button>
-                    <button class="btn btn-sm btn-danger" :disabled="busy" title="Information erronée : la suggestion est rejetée"
-                        @click="act(c, 'refuser')"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Refuser</button>
-                    <button class="btn btn-sm btn-outline-secondary" :disabled="busy" title="Erreur d'envoi ou erreur de l'auteur : la suggestion est annulée"
-                        @click="act(c, 'annuler')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Annuler</button>
-                </div>
+
+                <template v-if="edition.id === c.id">
+                    <hr class="my-2" />
+                    <div class="row g-2">
+                        <div v-if="c.type === 'statut'" class="col-md-6">
+                            <label class="form-label small mb-1">Statut constaté</label>
+                            <select class="form-select form-select-sm" v-model="champs.statut_suggere">
+                                <option v-for="(label, k) in STATUTS" :key="k" :value="k">{{ label }}</option>
+                            </select>
+                        </div>
+                        <template v-if="c.type === 'date_debut'">
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">Année de début <span class="text-danger">*</span></label>
+                                <input type="number" min="1990" max="2040" class="form-control form-control-sm" v-model="champs.annee_debut" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">Année de fin</label>
+                                <input type="number" min="1990" max="2040" class="form-control form-control-sm" v-model="champs.annee_fin" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">Statut constaté</label>
+                                <select class="form-select form-select-sm" v-model="champs.statut_date">
+                                    <option value="">Statut calculé automatiquement</option>
+                                    <option v-for="(label, k) in STATUTS" :key="k" :value="k">{{ label }}</option>
+                                </select>
+                            </div>
+                        </template>
+                        <div v-if="['statut', 'date_debut'].includes(c.type)" class="col-md-6">
+                            <label class="form-label small mb-1">Source <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" placeholder="https://…" v-model="champs.source" />
+                        </div>
+                        <div v-if="c.type === 'note'" class="col-12">
+                            <label class="form-label small mb-1">Note <span class="text-danger">*</span></label>
+                            <textarea class="form-control form-control-sm" rows="3" v-model="champs.note"></textarea>
+                        </div>
+                        <div v-if="c.type === 'lien'" class="col-12">
+                            <label class="form-label small mb-1">Lien <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" placeholder="https://…" v-model="champs.lien" />
+                        </div>
+                        <div v-if="c.type === 'autre'" class="col-12">
+                            <label class="form-label small mb-1">Texte <span class="text-danger">*</span></label>
+                            <textarea class="form-control form-control-sm" rows="3" v-model="champs.texte"></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1">Commentaire</label>
+                            <input type="text" class="form-control form-control-sm" v-model="champs.commentaire" />
+                        </div>
+                    </div>
+                    <div v-if="edition.message" class="small mt-2" :class="edition.ok ? 'text-success' : 'text-danger'">{{ edition.message }}</div>
+                    <div class="d-flex gap-2 flex-wrap mt-2">
+                        <button class="btn btn-sm btn-success" :disabled="edition.sending" @click="envoyerEdition()">
+                            {{ edition.sending ? 'Enregistrement…' : 'Enregistrer la correction' }}
+                        </button>
+                        <button class="btn btn-sm btn-outline-secondary" @click="edition.id = null">Annuler</button>
+                    </div>
+                </template>
+
                 <div v-else-if="c.statut === 'validee'" class="d-flex gap-2 flex-wrap mt-2">
-                    <button class="btn btn-sm btn-warning" :disabled="busy"
+                    <button
+                        v-if="c.modifiable"
+                        class="btn btn-sm btn-outline-primary"
+                        :disabled="busy"
+                        title="Corrige le contenu de la contribution et recalcule son effet sur la fiche"
+                        @click="ouvrirEdition(c)"
+                    ><i class="bi bi-pencil me-1" aria-hidden="true"></i>Modifier</button>
+                    <button
+                        v-else
+                        class="btn btn-sm btn-outline-secondary" disabled
+                        title="Ce type de contribution ne peut pas être édité : retirez-la et refaites la correction directement"
+                    ><i class="bi bi-pencil me-1" aria-hidden="true"></i>Non modifiable</button>
+                    <button
+                        class="btn btn-sm btn-warning"
+                        :disabled="busy"
                         :title="c.type === 'nouveau_projet' ? 'Supprime le projet créé (communes et verdict compris) ; la proposition reste tracée'
                             : c.type === 'signalement_inexistant' ? 'Lève l\'exclusion : le projet sera ré-importé au prochain collect (un projet proposé par un contributeur, lui, est irrécupérable)'
                             : c.type === 'commune_ajout' ? 'Retire les communes ajoutées'
                             : c.type === 'commune_retrait' ? 'Rétablit les communes retirées'
-                            : 'Rollback de la contribution appliquée'"
-                        @click="act(c, 'retirer')"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer ({{ c.type === 'nouveau_projet' ? 'supprimer le projet' : 'rollback' }})</button>
+                            : 'Annule l\'effet de la contribution sur la fiche'"
+                        @click="act(c, 'retirer')"
+                    ><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Retirer</button>
                 </div>
             </div>
         </div>
@@ -169,7 +323,7 @@ async function act(c, action) {
         <Pagination :paginator="contributions" />
 
         <p class="foot">
-            RGPD : l'adresse IP des contributeurs est conservée uniquement pour la modération des
+            RGPD : l'adresse IP des contributeurs est conservée uniquement pour le contrôle a posteriori des
             corrections et ne sert à aucun autre traitement.
         </p>
     </AdminLayout>

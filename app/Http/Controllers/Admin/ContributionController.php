@@ -8,6 +8,8 @@ use App\Services\ContributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ContributionController extends Controller
 {
@@ -24,42 +26,10 @@ class ContributionController extends Controller
                 'verifications.note as verif_note',
                 'verifications.lien as verif_lien',
             ])
-            ->orderByRaw("CASE contributions.statut WHEN 'en_attente' THEN 0 WHEN 'validee' THEN 1 ELSE 2 END")
             ->orderByDesc('contributions.created_at')
             ->get();
 
         return ['contributions' => $rows];
-    }
-
-    public function valider(ContributionService $service, int $id): JsonResponse
-    {
-        $result = $service->applyContribution($id, Auth::user()->name);
-        if (! $result['ok']) {
-            return response()->json(['error' => $result['error']], 400);
-        }
-
-        return response()->json(['ok' => true]);
-    }
-
-    public function refuser(Request $request, ContributionService $service, int $id): JsonResponse
-    {
-        $noteAdmin = $request->input('note_admin');
-        $result = $service->rejectContribution($id, Auth::user()->name, $noteAdmin);
-        if (! $result['ok']) {
-            return response()->json(['error' => $result['error']], 400);
-        }
-
-        return response()->json(['ok' => true]);
-    }
-
-    public function annuler(ContributionService $service, int $id): JsonResponse
-    {
-        $result = $service->annulerContribution($id, Auth::user()->name);
-        if (! $result['ok']) {
-            return response()->json(['error' => $result['error']], 400);
-        }
-
-        return response()->json(['ok' => true]);
     }
 
     public function retirer(ContributionService $service, int $id): JsonResponse
@@ -69,6 +39,79 @@ class ContributionController extends Controller
             return response()->json(['error' => $result['error']], 400);
         }
 
+        // Message informatif du retrait, quand le service en produit un
+        // (ex. exclusion levée par le retrait d'un signalement).
+        return response()->json(['ok' => true, 'message' => $result['message'] ?? null]);
+    }
+
+    /**
+     * Corrige une contribution publiée (types simples) : le payload est
+     * remplacé et l'effet recalculé depuis l'état courant de la fiche.
+     * Les champs absents du type sont recopiés du payload d'origine pour
+     * qu'une édition partielle ne les efface pas.
+     */
+    public function modifier(Request $request, ContributionService $service, int $id): JsonResponse
+    {
+        $contribution = Contribution::find($id);
+        if (! $contribution) {
+            return response()->json(['error' => 'Contribution introuvable'], 404);
+        }
+
+        $validated = $request->validate([
+            'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter'])],
+            'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
+            'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
+            'note' => ['sometimes', 'string', 'max:2000'],
+            'lien' => ['sometimes', 'string', 'max:500'],
+            'texte' => ['sometimes', 'string', 'max:2000'],
+            'source' => ['sometimes', 'string', 'max:500'],
+            'commentaire' => ['sometimes', 'string', 'max:1000'],
+        ]);
+
+        $payload = ContributionService::payloadFromInput($validated);
+        if ($payload === []) {
+            throw ValidationException::withMessages([
+                'payload' => ['Rien à modifier : corrigez au moins un champ du formulaire.'],
+            ]);
+        }
+
+        // Champs essentiels du type absents de l'édition : conservés tels
+        // quels (le formulaire du panneau les préremplit, mais une édition
+        // partielle ne doit rien perdre).
+        $ancien = $service->payloadArray($contribution);
+        foreach ($this->champsEssentiels((string) $contribution->type) as $champ) {
+            if (! isset($payload[$champ]) && isset($ancien[$champ])) {
+                $payload[$champ] = (string) $ancien[$champ];
+            }
+        }
+
+        $result = $service->modifierContribution(
+            $id,
+            Auth::user()->name,
+            $payload,
+            $validated['commentaire'] ?? null,
+        );
+        if (! $result['ok']) {
+            return response()->json(['error' => $result['error']], 422);
+        }
+
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Champs qu'une édition partielle ne doit jamais faire disparaître.
+     *
+     * @return array<int, string>
+     */
+    private function champsEssentiels(string $type): array
+    {
+        return match ($type) {
+            'statut' => ['statut_suggere', 'source'],
+            'date_debut' => ['annee_debut_suggeree', 'source'],
+            'note' => ['note'],
+            'lien' => ['lien'],
+            'autre' => ['texte'],
+            default => [],
+        };
     }
 }

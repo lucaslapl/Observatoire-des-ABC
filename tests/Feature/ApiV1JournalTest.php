@@ -184,7 +184,7 @@ class ApiV1JournalTest extends TestCase
     {
         return (string) collect([
             'Doublon fusionné' => 'fusion',
-            'Statut corrigé (contribution validée)' => 'validee',
+            'Statut corrigé (contribution publiée)' => 'validee',
             'Statut vérifié : terminé' => 'verification',
         ])->get($entry['label'], $entry['label']);
     }

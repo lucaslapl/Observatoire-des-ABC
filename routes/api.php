@@ -89,15 +89,14 @@ Route::middleware('web')->group(function () {
     Route::post('/contributions', [ContributionController::class, 'store'])
         ->middleware(['auth', 'verified', 'throttle:10,60']);
 
-    // Modération : verdicts directs et traitement des contributions.
-    // Ouvert aux modérateurs (experts de confiance) en plus des admins.
+    // Modération a posteriori : les contributions sont publiées
+    // immédiatement par leurs auteurs ; admin et modérateurs peuvent les
+    // retirer (rollback) ou les corriger après publication.
     Route::middleware(['auth', 'role:admin|moderateur'])->group(function () {
         Route::post('/verifications', [VerificationController::class, 'store']);
         Route::get('/admin/contributions', [AdminContributionController::class, 'index']);
-        Route::post('/admin/contributions/{id}/valider', [AdminContributionController::class, 'valider']);
-        Route::post('/admin/contributions/{id}/refuser', [AdminContributionController::class, 'refuser']);
-        Route::post('/admin/contributions/{id}/annuler', [AdminContributionController::class, 'annuler']);
         Route::post('/admin/contributions/{id}/retirer', [AdminContributionController::class, 'retirer']);
+        Route::post('/admin/contributions/{id}/modifier', [AdminContributionController::class, 'modifier']);
     });
 
     // Maintenance : administrateurs uniquement.

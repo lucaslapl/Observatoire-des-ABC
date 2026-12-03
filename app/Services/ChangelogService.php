@@ -23,14 +23,14 @@ class ChangelogService
      * Actions de l'audit qui modifient les données publiées, affichées dans
      * l'historique complet d'une fiche projet.
      */
-    private const ACTIONS_FICHE = ['verification', 'validee', 'retiree', 'fusion', 'sync_dates', 'projet_supprime'];
+    private const ACTIONS_FICHE = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'sync_dates', 'projet_supprime'];
 
     /**
      * Actions affichées sur l'accueil : les corrections automatiques (audit
      * data_fix, synchronisation des dates) n'y figurent pas — elles restent
      * visibles dans l'historique des fiches concernées.
      */
-    private const ACTIONS_ACCUEIL = ['verification', 'validee', 'retiree', 'fusion', 'projet_supprime'];
+    private const ACTIONS_ACCUEIL = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'projet_supprime'];
 
     /** Libellés des acteurs non humains (commandes artisan journalisées). */
     private const COMMANDES = [
@@ -50,13 +50,13 @@ class ChangelogService
         'a_verifier' => 'Remis en attente de vérification',
     ];
 
-    /** Libellés des contributions publiques validées, par type de correction. */
+    /** Libellés des contributions publiques, par type de correction. */
     private const CONTRIBUTIONS = [
-        'statut' => 'Statut corrigé (contribution validée)',
-        'date_debut' => 'Dates corrigées (contribution validée)',
-        'note' => 'Note de vérification ajoutée (contribution validée)',
-        'lien' => 'Lien source ajouté (contribution validée)',
-        'autre' => 'Contribution validée',
+        'statut' => 'Statut corrigé (contribution publiée)',
+        'date_debut' => 'Dates corrigées (contribution publiée)',
+        'note' => 'Note de vérification ajoutée (contribution publiée)',
+        'lien' => 'Lien source ajouté (contribution publiée)',
+        'autre' => 'Contribution publiée',
     ];
 
     public function paginate(int $perPage = 5): array
@@ -338,6 +338,7 @@ class ChangelogService
 
         return [
             'retiree' => 'Correction retirée',
+            'modifiee' => 'Correction modifiée par la modération',
             'fusion' => 'Doublon fusionné',
             'sync_dates' => 'Dates resynchronisées',
             'projet_supprime' => 'Projet retiré de la carte',

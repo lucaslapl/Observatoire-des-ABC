@@ -17,9 +17,11 @@ use Inertia\Response;
 
 /**
  * Proposition d'un ABC absent des données officielles : formulaire réservé
- * aux inscrits vérifiés, modéré comme toute contribution (type
- * « nouveau_projet »). Le projet n'est créé qu'au moment de la validation
- * par la modération (ContributionService::applyNouveauProjet).
+ * aux inscrits vérifiés, publié immédiatement (type « nouveau_projet »,
+ * modération a posteriori). Le projet (communes, verdict) est créé dès la
+ * soumission (ContributionService::applyNouveauProjet) et apparaît sur la
+ * carte ; un admin ou modérateur peut le retirer depuis le panneau
+ * d'administration s'il ne respecte pas les règles.
  */
 class PropositionAbcController extends Controller
 {
@@ -28,7 +30,7 @@ class PropositionAbcController extends Controller
         return Inertia::render('ProposerAbc');
     }
 
-    public function store(Request $request, ProjectIdService $ids, GeocodeService $geocode, AnomalyService $anomalies): RedirectResponse
+    public function store(Request $request, ProjectIdService $ids, GeocodeService $geocode, AnomalyService $anomalies, ContributionService $service): RedirectResponse
     {
         $validated = $request->validate([
             'nom' => ['required', 'string', 'min:5', 'max:300'],
@@ -70,15 +72,18 @@ class PropositionAbcController extends Controller
             ]);
         }
 
-        $enAttente = Contribution::query()
+        // Plafond glissant anti-spam : sans file de modération, un compte ne
+        // peut pas créer un nombre illimité de fiches d'un coup — seules les
+        // propositions des 7 derniers jours comptent.
+        $recentes = Contribution::query()
             ->where('user_id', $request->user()->id)
             ->where('type', 'nouveau_projet')
-            ->where('statut', 'en_attente')
+            ->where('created_at', '>=', now()->subDays(7))
             ->count();
-        if ($enAttente >= ContributionService::MAX_PROPOSITIONS_EN_ATTENTE) {
+        if ($recentes >= ContributionService::MAX_PROPOSITIONS_7J) {
             throw ValidationException::withMessages([
-                'nom' => ['Vous avez déjà '.ContributionService::MAX_PROPOSITIONS_EN_ATTENTE.
-                    ' propositions en attente de modération : elles seront traitées avant de pouvoir en déposer d\'autres.'],
+                'nom' => ['Vous avez déjà proposé '.ContributionService::MAX_PROPOSITIONS_7J
+                    .' ABC ces 7 derniers jours : reprenez dans quelques jours pour en proposer d\'autres.'],
             ]);
         }
 
@@ -125,9 +130,9 @@ class PropositionAbcController extends Controller
             }
         }
 
-        Contribution::create([
-            // Nullable : le projet n'existe pas encore, il sera créé (et
-            // rattaché) au moment de la validation par la modération.
+        $contribution = Contribution::create([
+            // Nullable : le projet n'existe pas encore, il est créé (et
+            // rattaché) juste en dessous, dès la soumission.
             'projet_id' => null,
             'user_id' => $request->user()->id,
             'type' => 'nouveau_projet',
@@ -138,9 +143,26 @@ class PropositionAbcController extends Controller
             'user_agent' => mb_substr($request->userAgent() ?? '', 0, 200),
         ]);
 
+        // Publication directe (modération a posteriori) : le projet, ses
+        // communes (géocodées) et son verdict initial sont créés
+        // immédiatement — la fiche apparaît sur la carte. Un échec (ex. un
+        // projet identique créé entre-temps) n'écrit rien : la proposition
+        // n'est pas conservée, l'auteur peut corriger et renvoyer.
+        $result = $service->applyContribution($contribution->id, $request->user()->name);
+        if (! ($result['ok'] ?? false)) {
+            $contribution->delete();
+
+            return redirect()->route('proposer-abc')->with(
+                'error',
+                'Votre proposition n\'a pas pu être publiée : '.($result['error']
+                    ?? "une erreur inattendue s'est produite.")
+            );
+        }
+
         return redirect()->route('proposer-abc')->with(
             'success',
-            'Merci ! Votre proposition a bien été enregistrée : elle sera examinée par la modération avant publication sur la carte.'
+            'Merci ! Votre proposition est publiée : l\'ABC apparaît immédiatement sur la carte. '
+            .'La modération peut encore la corriger ou la retirer si elle ne respecte pas les règles.'
         );
     }
 }

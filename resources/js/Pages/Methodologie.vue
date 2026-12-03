@@ -103,9 +103,10 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
                 </li>
                 <li>
                     <strong>Les contributions du public</strong> : chaque fiche projet permet de signaler
-                    une erreur ou proposer une correction (dates, statut, structure porteuse), et tout inscrit
+                    une erreur ou publier une correction (dates, statut, structure porteuse), et tout inscrit
                     peut <Link href="/proposer-abc">proposer un ABC manquant</Link> (commune, structure porteuse,
-                    avancement). Une équipe de modération examine chaque proposition avant application.
+                    avancement). Les contributions sont publiées immédiatement puis contrôlées a posteriori
+                    par la modération, qui peut les retirer ou les corriger.
                 </li>
             </ul>
             <p>

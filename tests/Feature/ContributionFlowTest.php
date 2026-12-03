@@ -55,7 +55,7 @@ class ContributionFlowTest extends TestCase
             'source' => 'https://exemple.fr/abc-test-ville',
         ]);
 
-        $response->assertCreated()->assertJson(['ok' => true, 'auto_validee' => true]);
+        $response->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
 
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,
@@ -93,7 +93,7 @@ class ContributionFlowTest extends TestCase
             'annee_debut_suggeree' => 2026,
             'statut_suggere' => 'en_cours',
             'source' => 'https://exemple.fr/abc-test-ville',
-        ])->assertCreated()->assertJson(['ok' => true, 'auto_validee' => true]);
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
 
         $this->assertDatabaseHas('projets', [
             'id' => $this->projetId,
@@ -133,20 +133,49 @@ class ContributionFlowTest extends TestCase
         $this->assertStringContainsString('https://exemple.fr/article-2', (string) $verification->note);
     }
 
-    public function test_contributeur_contribution_stays_pending(): void
+    public function test_contributeur_contribution_is_published_immediately(): void
     {
         $this->postContribution([
             'projet_id' => $this->projetId,
             'type' => 'note',
             'note' => 'bonjour',
-        ])->assertCreated()->assertJson(['ok' => true, 'auto_validee' => false]);
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
 
+        // Publication directe : la contribution est validee et la note
+        // apparaît immédiatement sur la fiche — pas de file de modération.
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,
-            'statut' => 'en_attente',
+            'statut' => 'validee',
         ]);
-        $this->assertDatabaseMissing('verifications', [
+        $this->assertDatabaseHas('verifications', [
             'projet_id' => $this->projetId,
+            'note' => 'bonjour',
+        ]);
+    }
+
+    public function test_statut_contribution_requires_source(): void
+    {
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'termine',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('contributions', 0);
+    }
+
+    public function test_date_contribution_requires_source(): void
+    {
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'date_debut',
+            'annee_debut_suggeree' => 2024,
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('contributions', 0);
+        $this->assertDatabaseMissing('projets', [
+            'id' => $this->projetId,
+            'annee_debut' => 2024,
         ]);
     }
 
@@ -181,6 +210,7 @@ class ContributionFlowTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'statut',
             'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/statut-officiel',
             'commentaire' => 'Vu sur le site officiel',
         ]);
 
@@ -189,7 +219,11 @@ class ContributionFlowTest extends TestCase
         $this->assertDatabaseHas('contributions', [
             'projet_id' => $this->projetId,
             'type' => 'statut',
-            'statut' => 'en_attente',
+            'statut' => 'validee',
+        ]);
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'confirme_termine',
         ]);
     }
 
@@ -254,7 +288,7 @@ class ContributionFlowTest extends TestCase
         $this->assertSame('Ville Test', $c->payload_json['source']);
     }
 
-    public function test_admin_can_validate_contribution(): void
+    public function test_admin_can_modifier_contribution(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
@@ -263,20 +297,65 @@ class ContributionFlowTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'statut',
             'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/statut-officiel',
         ])->assertCreated();
-
         $id = Contribution::first()->id;
 
         $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$id}/valider")
+            ->postJson("/api/admin/contributions/{$id}/modifier", [
+                'statut_suggere' => 'en_cours',
+                'source' => 'https://exemple.fr/statut-corrige',
+            ])
             ->assertOk()
             ->assertJson(['ok' => true]);
 
-        $this->assertDatabaseHas('contributions', ['id' => $id, 'statut' => 'validee']);
-        $v = Verification::where('projet_id', $this->projetId)->first();
-        $this->assertNotNull($v);
-        $this->assertSame('confirme_termine', $v->etat);
-        $this->assertDatabaseHas('audit_log', ['contribution_id' => $id, 'action' => 'validee']);
+        $this->assertDatabaseHas('contributions', [
+            'id' => $id,
+            'statut' => 'validee',
+            'traite_par' => $admin->name,
+        ]);
+        $c = Contribution::find($id);
+        $this->assertSame('en_cours', $c->payload_json['statut_suggere']);
+        $this->assertSame('https://exemple.fr/statut-corrige', $c->payload_json['source']);
+        // L'auteur d'origine reste crédité, l'effet recalculé.
+        $this->assertEquals($this->contributeur->id, $c->user_id);
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'confirme_en_cours',
+            'verifie_par' => $admin->name,
+        ]);
+        $this->assertDatabaseHas('audit_log', [
+            'contribution_id' => $id,
+            'action' => 'modifiee',
+            'par_admin' => $admin->name,
+        ]);
+    }
+
+    public function test_modifier_refuse_les_types_structurels(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $contribution = Contribution::create([
+            'projet_id' => $this->projetId,
+            'user_id' => $this->contributeur->id,
+            'type' => 'commune_ajout',
+            'payload_json' => ['communes' => [['code' => '34281', 'nom' => 'Saint-Mathieu']]],
+            'statut' => 'validee',
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/contributions/{$contribution->id}/modifier", [
+                'communes' => [['code' => '34095']],
+            ])
+            ->assertStatus(422);
+
+        // Rien n'a changé : ni le payload, ni de trace d'audit.
+        $this->assertSame('34281', Contribution::find($contribution->id)->payload_json['communes'][0]['code']);
+        $this->assertDatabaseMissing('audit_log', [
+            'contribution_id' => $contribution->id,
+            'action' => 'modifiee',
+        ]);
     }
 
     public function test_non_admin_cannot_moderate(): void
@@ -292,7 +371,7 @@ class ContributionFlowTest extends TestCase
         $id = Contribution::first()->id;
 
         $this->actingAs($contributor)
-            ->postJson("/api/admin/contributions/{$id}/valider")
+            ->postJson("/api/admin/contributions/{$id}/retirer")
             ->assertForbidden();
     }
 
@@ -302,26 +381,7 @@ class ContributionFlowTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_admin_can_reject_contribution(): void
-    {
-        $admin = User::factory()->create();
-        $admin->assignRole('admin');
-
-        $this->postContribution([
-            'projet_id' => $this->projetId,
-            'type' => 'statut',
-            'statut_suggere' => 'en_cours',
-        ])->assertCreated();
-        $id = Contribution::first()->id;
-
-        $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$id}/refuser", ['note_admin' => 'doublon'])
-            ->assertOk();
-
-        $this->assertDatabaseHas('contributions', ['id' => $id, 'statut' => 'refusee', 'note_admin' => 'doublon']);
-    }
-
-    public function test_admin_can_annul_contribution(): void
+    public function test_admin_can_retirer_contribution_publiee(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole('admin');
@@ -334,12 +394,12 @@ class ContributionFlowTest extends TestCase
         $id = Contribution::first()->id;
 
         $this->actingAs($admin)
-            ->postJson("/api/admin/contributions/{$id}/annuler")
+            ->postJson("/api/admin/contributions/{$id}/retirer")
             ->assertOk()
             ->assertJson(['ok' => true]);
 
-        $this->assertDatabaseHas('contributions', ['id' => $id, 'statut' => 'annulee']);
-        $this->assertDatabaseHas('audit_log', ['contribution_id' => $id, 'action' => 'annulee']);
+        $this->assertDatabaseHas('contributions', ['id' => $id, 'statut' => 'retiree']);
+        $this->assertDatabaseHas('audit_log', ['contribution_id' => $id, 'action' => 'retiree']);
     }
 
     public function test_authenticated_contribution_is_linked_to_user(): void
@@ -402,17 +462,18 @@ class ContributionFlowTest extends TestCase
                 'projet_id' => $this->projetId,
                 'type' => 'note',
                 'payload_json' => ['note' => "note $i"],
-                'statut' => 'en_attente',
+                'statut' => 'validee',
             ]);
         }
 
+        // Onglet par défaut : les contributions publiées.
         $page1 = $this->actingAs($admin)->get('/admin/contributions');
         $page1->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('contributions.data', 20)
                 ->where('contributions.last_page', 2)
                 ->where('contributions.total', 25)
-                ->where('counts.en_attente', 25));
+                ->where('counts.validee', 25));
 
         $page2 = $this->actingAs($admin)->get('/admin/contributions?page=2');
         $page2->assertOk()

@@ -66,6 +66,28 @@ const retirer = (code) => {
     form.communes = form.communes.filter((x) => x.code !== code);
 };
 
+/* Aide à la nomenclature (non bloquante) : le nom d'un ABC doit désigner
+   un territoire précis — « ABC de <commune> », « Atlas de la biodiversité
+   communale de <territoire> ». La modération corrige après publication si
+   besoin, mais un nom conforme évite toute retouche. */
+const indicateurNom = computed(() => {
+    const n = form.nom.trim();
+    if (n.length < 5) return null;
+    const bas = /(abc|atlas de la biodiversité)/i.test(n);
+    const nBas = n.toLowerCase();
+    const territoire = form.communes.length === 0
+        || form.communes.some((c) => (c.nom || '').toLowerCase().split(/[\s-]/)[0].length > 2
+            && nBas.includes((c.nom || '').toLowerCase().split(/[\s-]/)[0]));
+    if (bas && territoire) {
+        return { ok: true, message: 'Nom conforme à la nomenclature attendue.' };
+    }
+    if (! bas) {
+        return { ok: false, message: "Pensez à faire figurer « ABC » dans le nom (ex. « ABC de Saint-Mathieu »)." };
+    }
+
+    return { ok: false, message: "Le nom ne semble pas mentionner le territoire couvert : précisez la commune ou l'intercommunalité concernée." };
+});
+
 const submit = () => {
     form.post('/proposer-abc', {
         onSuccess: () => {
@@ -80,15 +102,17 @@ const submit = () => {
         <Seo
             noindex
             title="Proposer un ABC manquant"
-            description="Proposez un Atlas de la biodiversité communale absent des données officielles : la proposition est examinée par la modération avant publication sur la carte."
+            description="Proposez un Atlas de la biodiversité communale absent des données officielles : votre proposition est publiée immédiatement sur la carte, la modération la contrôle a posteriori."
         />
         <div class="container py-4" style="max-width: 720px;">
             <h1 class="h3 mb-2">Proposer un ABC manquant</h1>
             <p class="text-muted">
                 Un ABC existe dans votre commune ou votre intercommunalité mais n'apparaît pas sur la carte ?
-                Décrivez-le ci-dessous : après vérification par la modération, il sera ajouté à l'Observatoire.
-                Une <strong>page de référence</strong> (site de la commune, de la structure porteuse, presse locale)
-                est indispensable pour permettre cette vérification.
+                Décrivez-le ci-dessous : la fiche est créée et publiée <strong>immédiatement</strong> sur la
+                carte et l'Observatoire. Une <strong>page de référence</strong> (site de la commune, de la
+                structure porteuse, presse locale) est indispensable : la modération s'en sert pour
+                contrôler la proposition a posteriori et peut corriger ou retirer la fiche si elle ne
+                respecte pas les règles.
             </p>
 
             <div v-if="flash.success" class="alert alert-success">{{ flash.success }}</div>
@@ -100,6 +124,13 @@ const submit = () => {
                     <input id="nom" v-model="form.nom" type="text" class="form-control" required
                         minlength="5" maxlength="300"
                         placeholder="Ex. « Atlas de la biodiversité communale de Saint-Mathieu »" />
+                    <p class="form-text small mb-1">
+                        Nomenclature attendue : « ABC de &lt;commune ou territoire&gt; », ex. « ABC de Saint-Mathieu »,
+                        « Atlas de la biodiversité communale du Pays de l'Orb ».
+                    </p>
+                    <div v-if="indicateurNom" class="small" :class="indicateurNom.ok ? 'text-success' : 'text-warning-emphasis'">
+                        <i class="bi me-1" :class="indicateurNom.ok ? 'bi-check-circle' : 'bi-exclamation-triangle'" aria-hidden="true"></i>{{ indicateurNom.message }}
+                    </div>
                     <div v-if="form.errors.nom" class="text-danger small mt-1">{{ form.errors.nom }}</div>
                 </div>
 

@@ -6,7 +6,7 @@ import Seo from '../../Components/Seo.vue';
 
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
-    pending: { type: Number, default: 0 },
+    recentes: { type: Number, default: 0 },
     meta: { type: Object, default: null },
 });
 
@@ -30,8 +30,8 @@ const sections = computed(() => {
             href: '/admin/contributions',
             icon: 'bi-inboxes',
             label: 'Contributions',
-            description: 'Suggestions du public à examiner, valider, refuser ou annuler.',
-            badge: props.pending > 0 ? `${props.pending} à modérer` : null,
+            description: 'Registre des contributions publiées : surveillance a posteriori, retrait et correction.',
+            badge: props.recentes > 0 ? `${props.recentes} publiée(s) (24 h)` : null,
             badgeClass: 'text-bg-warning',
         },
         {
@@ -79,7 +79,7 @@ const sections = computed(() => {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :pending="pending">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
         <Seo noindex title="Administration — tableau de bord" description="Panneau d'administration de l'Observatoire des ABC." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-4">
             <h1 class="h3 mb-0">{{ isAdmin ? 'Administration' : 'Modération' }}</h1>

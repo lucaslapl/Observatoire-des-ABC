@@ -17,9 +17,9 @@ class ContributionController extends Controller
 {
     public function index(Request $request): array
     {
-        // Endpoint public : seules les contributions validées par un admin sont
-        // publiées. Les contributions en attente ou refusées restent visibles
-        // côté admin (GET /api/admin/contributions, panneau /admin).
+        // Endpoint public : toute contribution publiée (statut « validee »)
+        // l'est immédiatement par son auteur (modération a posteriori) ; les
+        // retraits restent visibles côté admin (panneau /admin).
         $rows = Contribution::query()
             ->select('projet_id', 'type', 'payload_json', 'commentaire', 'created_at', 'statut')
             ->where('statut', 'validee')
@@ -73,7 +73,19 @@ class ContributionController extends Controller
         ) {
             throw ValidationException::withMessages([
                 'texte' => ["Décrivez pourquoi cet ABC n'existe pas (20 caractères minimum) : ".
-                    'la modération vérifiera avant toute suppression.'],
+                    'la fiche sera supprimée immédiatement, la modération contrôlera a posteriori.'],
+            ]);
+        }
+
+        // Source obligatoire pour les corrections factuelles (dates, statut) :
+        // publiées immédiatement, elles doivent être vérifiables par la
+        // modération comme par n'importe quel visiteur.
+        if (in_array($validated['type'], ['statut', 'date_debut'], true)
+            && empty($validated['source'])
+        ) {
+            throw ValidationException::withMessages([
+                'source' => ['Une source est obligatoire pour ce type de correction : '.
+                    'indiquez la page ou le document qui la confirme.'],
             ]);
         }
 
@@ -137,25 +149,23 @@ class ContributionController extends Controller
             'user_agent' => mb_substr($request->userAgent() ?? '', 0, 200),
         ]);
 
-        // Admin et modérateur (experts de confiance) : la correction est
-        // appliquée immédiatement, via le même pipeline que la validation
-        // manuelle dans le panneau d'admin (application + journal d'audit,
-        // réversible par « retirer »). Un échec d'application (ex. retrait
-        // de toutes les communes d'un ABC) remonte en 422 : la contribution
-        // reste en attente, le message d'erreur est celui du service.
-        $autoValidee = $request->user()->hasAnyRole(['admin', 'moderateur']);
-        $details = [];
-        if ($autoValidee) {
-            $result = $service->applyContribution($contribution->id, $request->user()->name);
-            if (! ($result['ok'] ?? false)) {
-                return response()->json([
-                    'error' => $result['error'] ?? "La correction n'a pas pu être appliquée au projet.",
-                ], 422);
-            }
-            unset($result['ok']);
-            $details = $result;
-        }
+        // Publication directe (modération a posteriori) : la correction de
+        // tout compte vérifié est appliquée immédiatement, via le même
+        // pipeline que l'ancienne validation manuelle du panneau d'admin
+        // (effet sur la fiche + journal d'audit, réversible par « retirer »).
+        // Un échec d'application (ex. retrait de toutes les communes d'un
+        // ABC) remonte en 422 : rien n'est publié ni conservé, le message
+        // d'erreur est celui du service.
+        $result = $service->applyContribution($contribution->id, $request->user()->name);
+        if (! ($result['ok'] ?? false)) {
+            $contribution->delete();
 
-        return response()->json(['ok' => true, 'id' => $contribution->id, 'auto_validee' => $autoValidee] + $details, 201);
+            return response()->json([
+                'error' => $result['error'] ?? "La correction n'a pas pu être appliquée au projet.",
+            ], 422);
+        }
+        unset($result['ok']);
+
+        return response()->json(['ok' => true, 'id' => $contribution->id, 'publiee' => true] + $result, 201);
     }
 }
