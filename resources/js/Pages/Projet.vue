@@ -197,13 +197,16 @@ onMounted(async () => {
 
     addMarkers();
 
+    // Cadrage immédiat sur les pastilles (ne pas attendre les contours) :
+    // une seule commune → centrée dessus, sinon fitBounds du périmètre.
     const pts = geoPoints.value.map((c) => [c.lat, c.lon]);
-    // Cadrage sur l'union pastilles + contours ; une seule commune sans
-    // contour : centrée sur la pastille comme avant.
+    if (pts.length === 1) map.setView(pts[0], 12);
+    else map.fitBounds(pts, { padding: [30, 30] });
+
+    // Les contours arrivent en lazy : on recadre alors sur l'union
+    // pastilles + contours pour englober tout le périmètre.
     const contourBounds = await addContours();
-    if (pts.length === 1 && !contourBounds.isValid()) {
-        map.setView(pts[0], 12);
-    } else {
+    if (contourBounds.isValid()) {
         const bounds = L.latLngBounds(pts);
         bounds.extend(contourBounds);
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
