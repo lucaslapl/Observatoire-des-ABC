@@ -148,7 +148,10 @@ async function addContours() {
     const bounds = L.latLngBounds([]);
     let contours = {};
     try {
-        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, { timeout: 15000 });
+        // Timeout haut : au premier chargement d'un gros périmètre avec cache
+        // froid, le serveur fetch les contours manquants (pool de 12) et peut
+        // dépasser 15 s. La carte est déjà cadrée sur les pastilles entre-temps.
+        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, { timeout: 60000 });
         contours = r.data?.contours ?? {};
     } catch (e) {
         // Indisponible : les pastilles seules restent affichées.
