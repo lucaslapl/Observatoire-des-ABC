@@ -94,7 +94,7 @@ class CommuneContourServiceTest extends TestCase
             'geo.api.gouv.fr/communes/21231*' => Http::response([
                 'type' => 'Feature',
                 'geometry' => $this->geometry(),
-                'properties' => ['code' => '21231'],
+                'properties' => ['codgeo' => '21231'],
             ]),
         ]);
 
@@ -120,7 +120,7 @@ class CommuneContourServiceTest extends TestCase
             'geo.api.gouv.fr/communes/21231*' => Http::response([
                 'type' => 'Feature',
                 'geometry' => $this->geometry(),
-                'properties' => ['code' => '21231'],
+                'properties' => ['codgeo' => '21231'],
             ]),
             'geo.api.gouv.fr/communes/00000*' => Http::response('Not Found', 404),
         ]);
@@ -152,12 +152,59 @@ class CommuneContourServiceTest extends TestCase
             'geo.api.gouv.fr/communes/21231*' => Http::response([
                 'type' => 'Feature',
                 'geometry' => $this->geometry(),
-                'properties' => ['code' => '21231'],
+                'properties' => ['codgeo' => '21231'],
             ]),
         ]);
 
         $this->artisan('abc:contours')->assertSuccessful();
 
         $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
+    }
+
+    public function test_import_depuis_geojson_admin_express_sans_appel_api(): void
+    {
+        Projet::create([
+            'id' => 'abc-import',
+            'nom' => 'ABC Import',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        Commune::create([
+            'projet_id' => 'abc-import',
+            'code_geographique' => '21231',
+            'libelle_geographique' => 'Dijon',
+        ]);
+
+        $geojson = json_encode([
+            'type' => 'FeatureCollection',
+            'features' => [
+                [
+                    'type' => 'Feature',
+                    'properties' => ['codgeo' => '21231', 'nom' => 'Dijon'],
+                    'geometry' => $this->geometry(),
+                ],
+                [
+                    'type' => 'Feature',
+                    'properties' => ['codgeo' => '99999', 'nom' => 'Commune hors projet'],
+                    'geometry' => $this->geometry(),
+                ],
+            ],
+        ]);
+        $file = tempnam(sys_get_temp_dir(), 'com').'.geojson';
+        file_put_contents($file, $geojson);
+        Http::fake();
+
+        try {
+            $r = app(CommuneContourService::class)->importerDepuisGeojson($file);
+        } finally {
+            unlink($file);
+        }
+
+        // Seul le code utilisé par un projet est importé.
+        $this->assertSame(2, $r['lus']);
+        $this->assertSame(1, $r['importes']);
+        $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
+        $this->assertNull(GeoCache::find('99999'));
+        Http::assertNothingSent();
     }
 }

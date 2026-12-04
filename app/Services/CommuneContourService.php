@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Commune;
 use App\Models\GeoCache;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 /**
  * Contour GeoJSON des communes pour la mini-carte des fiches ABC.
@@ -120,6 +122,163 @@ class CommuneContourService
             'en_cache' => $enCache,
             'fetched' => count($codes) - $enCache,
         ];
+    }
+
+    /**
+     * Import de masse depuis un GeoJSON Admin Express local (ex.
+     * data/inpn-data/admin-express/a-com2025.geojson) : AUCUN appel à
+     * l'API. Seuls les codes utilisés par les projets (table communes)
+     * sont stockés, pour ne pas gonfler le cache des 35 000 communes.
+     *
+     * @param  array<int, string>|null  $codesVoulus  null = tous les codes des projets
+     * @return array{lus: int, importes: int, ignores: int}
+     */
+    public function importerDepuisGeojson(string $file, ?array $codesVoulus = null): array
+    {
+        if (! is_file($file)) {
+            throw new RuntimeException("Fichier introuvable : {$file}");
+        }
+
+        $voulus = $codesVoulus === null
+            ? Commune::query()->select('code_geographique')->distinct()
+                ->whereNotNull('code_geographique')
+                ->where('code_geographique', '!=', '')
+                ->pluck('code_geographique')->all()
+            : $codesVoulus;
+        $voulus = array_fill_keys($voulus, true);
+
+        $lus = $importes = $ignores = 0;
+        $batch = [];
+        foreach ($this->geojsonFeatures($file) as $feature) {
+            $lus++;
+            // Admin Express : « codgeo » ; « code » pour les exports geo.api.gouv.fr.
+            $code = $feature['properties']['codgeo'] ?? $feature['properties']['code'] ?? null;
+            if (! is_string($code) || ! isset($voulus[$code])) {
+                $ignores++;
+
+                continue;
+            }
+            $geometry = $this->geometrieValide($feature['geometry']);
+            if ($geometry === null) {
+                $ignores++;
+
+                continue;
+            }
+            $batch[$code] = $geometry;
+            if (count($batch) >= 500) {
+                $this->upsertContours($batch);
+                $importes += count($batch);
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            $this->upsertContours($batch);
+            $importes += count($batch);
+        }
+
+        return ['lus' => $lus, 'importes' => $importes, 'ignores' => $ignores];
+    }
+
+    /**
+     * @param  array<string, array{type: string, coordinates: mixed}>  $batch
+     */
+    private function upsertContours(array $batch): void
+    {
+        $now = now();
+        $rows = [];
+        foreach ($batch as $code => $geometry) {
+            $rows[] = [
+                'code_geographique' => $code,
+                'contour' => json_encode($geometry),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        GeoCache::upsert($rows, ['code_geographique'], ['contour', 'updated_at']);
+    }
+
+    /**
+     * Parcourt un GeoJSON FeatureCollection en flux : le fichier Admin
+     * Express (~44 Mo) ne tient pas en mémoire une fois décodé. Même
+     * stratégie que InpnImportService::geojsonFeatures().
+     *
+     * @return \Generator<int, array{properties: array<string, mixed>, geometry: mixed}>
+     */
+    private function geojsonFeatures(string $file): \Generator
+    {
+        $handle = fopen($file, 'r');
+        if ($handle === false) {
+            throw new RuntimeException("Impossible de lire le GeoJSON : {$file}");
+        }
+
+        $depth = 0;
+        $inString = false;
+        $escaped = false;
+        $obj = null;
+        while (($char = fgetc($handle)) !== false) {
+            if ($inString) {
+                if ($obj !== null) {
+                    $obj .= $char;
+                }
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($char === '\\') {
+                    $escaped = true;
+                } elseif ($char === '"') {
+                    $inString = false;
+                }
+
+                continue;
+            }
+
+            if ($char === '"') {
+                $inString = true;
+                if ($obj !== null) {
+                    $obj .= $char;
+                }
+
+                continue;
+            }
+
+            if ($char === '{') {
+                $depth++;
+                if ($depth === 2) {
+                    $obj = '{';
+                } elseif ($obj !== null) {
+                    $obj .= $char;
+                }
+
+                continue;
+            }
+
+            if ($char === '}' && $depth > 0) {
+                $depth--;
+                if ($depth === 1 && $obj !== null) {
+                    $obj .= '}';
+                    $feature = json_decode($obj, true);
+                    if (is_array($feature) && ($feature['type'] ?? '') === 'Feature') {
+                        $properties = is_array($feature['properties'] ?? null) ? $feature['properties'] : [];
+                        yield ['properties' => $properties, 'geometry' => $feature['geometry'] ?? null];
+                    }
+                    $obj = null;
+
+                    continue;
+                }
+                if ($obj !== null) {
+                    $obj .= $char;
+                }
+                if ($depth === 0) {
+                    break;
+                }
+
+                continue;
+            }
+
+            if ($obj !== null) {
+                $obj .= $char;
+            }
+        }
+        fclose($handle);
     }
 
     /**
