@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ContributionController as AdminContributionContro
 use App\Http\Controllers\Admin\ProjetController as AdminProjetController;
 use App\Http\Controllers\Admin\SitemapController as AdminSitemapController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Api\CommuneContourController;
 use App\Http\Controllers\Api\ContributionController;
 use App\Http\Controllers\Api\DiagController;
 use App\Http\Controllers\Api\DocController;
@@ -80,6 +81,12 @@ Route::get('/doc/openapi.yaml', [DocController::class, 'spec'])->name('api.doc.o
 Route::middleware('web')->group(function () {
 
     Route::get('/abc.geojson', [GeoJsonController::class, 'index']);
+    // Contour GeoJSON d'une commune pour la mini-carte des fiches ABC
+    // (cache serveur dans geo_cache, une requête amont par code INSEE).
+    Route::get('/communes/{code}/contour', [CommuneContourController::class, 'show'])
+        ->where('code', '[0-9A-Za-z]{2,5}')
+        ->middleware('throttle:60,1')
+        ->name('communes.contour');
     Route::get('/meta', [MetaController::class, 'index']);
     Route::get('/stats', [StatsController::class, 'index']);
     Route::get('/diag', [DiagController::class, 'index']);

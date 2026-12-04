@@ -92,10 +92,10 @@ const fmtHistoriqueDate = (d) => {
     return `${dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })} à ${dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-/* Mini-carte OpenStreetmap du périmètre : une pastille par commune géocodée,
-   centrée sur le périmètre (une seule commune : centrée dessus). Les communes
-   marquées « anomalie » gardent leur contour rouge, comme sur la carte
-   principale. */
+/* Mini-carte OpenStreetmap du périmètre : le contour de chaque commune
+   géocodée (chargé à la demande, mis en cache côté serveur) sous une
+   pastille par commune. Les communes marquées « anomalie » gardent leur
+   liseré rouge, comme sur la carte principale. */
 const mapRef = ref(null);
 const cvdMode = ref(false);
 
@@ -106,6 +106,7 @@ const geoPoints = computed(() => props.projet.communes
 let map = null;
 let L = null;
 let markers = [];
+let contourLayers = [];
 
 function addMarkers() {
     const st = props.projet.statut;
@@ -134,6 +135,36 @@ function onCvdToggle() {
     applyPalette(cvdMode.value ? 'cvd' : DEFAULT_PALETTE_KEY);
     const st = props.projet.statut;
     for (const m of markers) m.setStyle({ fillColor: COLOR[st] || COLOR.inconnu });
+    for (const l of contourLayers) l.setStyle({ fillColor: COLOR[st] || COLOR.inconnu });
+}
+
+/* Contours des communes, chargés après le rendu de la carte (lazy) :
+   une requête par code INSEE, mise en cache côté serveur (geo_cache).
+   Retourne les bounds des contours dessinés (vide si aucun). */
+async function addContours() {
+    const st = props.projet.statut;
+    const bounds = L.latLngBounds([]);
+    await Promise.all(geoPoints.value.map(async (c) => {
+        let geometry = null;
+        try {
+            const r = await axios.get(`/api/communes/${encodeURIComponent(c.code)}/contour`, { timeout: 10000 });
+            geometry = r.data?.contour ?? null;
+        } catch (e) {
+            // Indisponible : la pastille seule reste affichée.
+        }
+        if (!geometry) return;
+        const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry }, {
+            style: {
+                color: c.anomalie ? '#b91c1c' : '#fff',
+                weight: c.anomalie ? 2 : 1,
+                fillColor: COLOR[st] || COLOR.inconnu,
+                fillOpacity: 0.12,
+            },
+        }).addTo(map);
+        contourLayers.push(layer);
+        bounds.extend(layer.getBounds());
+    }));
+    return bounds;
 }
 
 onMounted(async () => {
@@ -163,14 +194,23 @@ onMounted(async () => {
     addMarkers();
 
     const pts = geoPoints.value.map((c) => [c.lat, c.lon]);
-    if (pts.length === 1) map.setView(pts[0], 12);
-    else map.fitBounds(pts, { padding: [30, 30] });
+    // Cadrage sur l'union pastilles + contours ; une seule commune sans
+    // contour : centrée sur la pastille comme avant.
+    const contourBounds = await addContours();
+    if (pts.length === 1 && !contourBounds.isValid()) {
+        map.setView(pts[0], 12);
+    } else {
+        const bounds = L.latLngBounds(pts);
+        bounds.extend(contourBounds);
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+    }
 });
 
 onBeforeUnmount(() => {
     if (map) map.remove();
     map = null;
     markers = [];
+    contourLayers = [];
 });
 </script>
 
@@ -437,7 +477,7 @@ onBeforeUnmount(() => {
                                     <span v-if="projet.communes_anomalies" class="legend-item"><span class="chip chip-ano"></span>Commune écartée (incohérente)</span>
                                 </div>
                                 <p class="small text-muted mb-0 mt-2">
-                                    Pastille : commune du périmètre ({{ geoPoints.length }} géolocalisée(s) sur {{ projet.communes.length }}). Fond : OpenStreetMap.
+                                    Pastille : commune du périmètre ({{ geoPoints.length }} géolocalisée(s) sur {{ projet.communes.length }}). Contours : geo.api.gouv.fr. Fond : OpenStreetMap.
                                 </p>
                             </div>
                         </template>
