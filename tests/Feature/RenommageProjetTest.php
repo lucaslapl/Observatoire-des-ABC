@@ -134,17 +134,23 @@ class RenommageProjetTest extends TestCase
 
     public function test_rename_appears_in_changelog_home_and_fiche_history(): void
     {
-        $this->actingAs($this->admin())
+        $admin = $this->admin();
+        $this->actingAs($admin)
             ->postJson("/api/admin/projets/{$this->projetId}/renommer", ['nom' => 'ABC de Vitré 2026'])
             ->assertOk();
 
         $accueil = app(ChangelogService::class)->paginate(10);
         $this->assertSame('Nom du projet corrigé', $accueil['items'][0]['label']);
         $this->assertSame('ABC de Vitré 2026', $accueil['items'][0]['projet_nom']);
-        $this->assertSame('« ABC de Vitré 2026 »', $accueil['items'][0]['detail']);
+        // Détail « ancien nom → nouveau nom » pour la transparence.
+        $this->assertSame('« Atlas de la Biodiversité Communale » → « ABC de Vitré 2026 »', $accueil['items'][0]['detail']);
+        // L'email de l'opérateur est résolu en nom du compte.
+        $this->assertSame($admin->name, $accueil['items'][0]['auteur']);
 
         $fiche = app(ChangelogService::class)->pourProjet($this->projetId);
         $this->assertSame('Nom du projet corrigé', $fiche[0]['label']);
+        $this->assertSame('« Atlas de la Biodiversité Communale » → « ABC de Vitré 2026 »', $fiche[0]['detail']);
+        $this->assertSame($admin->name, $fiche[0]['auteur']);
     }
 
     public function test_rename_removes_doublon_suspect_auto_notes(): void

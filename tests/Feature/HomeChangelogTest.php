@@ -259,6 +259,88 @@ class HomeChangelogTest extends TestCase
     }
 
     /**
+     * Un par_admin sous forme d'email (actions admin) est résolu en nom du
+     * compte : la transparence porte sur la personne, jamais sur l'adresse.
+     * Compte supprimé ou anonymat demandé : repli sur « un administrateur ».
+     */
+    public function test_home_journal_resout_l_email_de_l_operateur_en_nom(): void
+    {
+        User::create(['name' => 'Alice Admin', 'email' => 'alice@example.fr', 'password' => 'x']);
+        User::create(['name' => 'Bob Anonyme', 'email' => 'bob@example.fr', 'password' => 'x', 'contributions_anonymes' => true]);
+
+        $this->journalise('projet_renomme', ['projet_id' => 'abc-1', 'nom' => 'ABC 1', 'nom_corrige' => 'ABC 1 corrigé'], ['projet_id' => 'abc-1', 'nom' => 'ABC 1'], quand: '2026-12-06 10:00:00', parAdmin: 'alice@example.fr');
+        $this->journalise('projet_supprime', null, ['projet_id' => 'abc-2', 'nom' => 'ABC 2'], quand: '2026-12-07 10:00:00', parAdmin: 'bob@example.fr');
+        $this->journalise('projet_supprime', null, ['projet_id' => 'abc-3', 'nom' => 'ABC 3'], quand: '2026-12-08 10:00:00', parAdmin: 'inconnu@example.fr');
+
+        $response = $this->get('/')->assertOk();
+        $response->assertInertia(
+            fn (Assert $page) => $page->has('journal.items', 3)
+                ->where('journal.items.0.auteur', 'un administrateur')
+                ->where('journal.items.1.auteur', 'un administrateur')
+                ->where('journal.items.2.auteur', 'Alice Admin')
+                ->where('journal.items.2.label', 'Nom du projet corrigé')
+        );
+
+        // L'email n'apparaît nulle part dans les props.
+        $props = json_encode($response->viewData('page')['props']['journal']);
+        $this->assertStringNotContainsString('alice@example.fr', $props);
+        $this->assertStringNotContainsString('bob@example.fr', $props);
+    }
+
+    /**
+     * Le détail d'une entrée montre le changement effectué : ancien → nouveau
+     * nom, verdict et période.
+     */
+    public function test_home_journal_detail_montre_les_changements_avant_apres(): void
+    {
+        $projet = $this->projet('abc-vannes', 'ABC de Vannes');
+        $user = User::create(['name' => 'Jane Doe', 'email' => 'jane@example.fr', 'password' => 'x']);
+
+        $contribution = Contribution::create([
+            'projet_id' => $projet->id,
+            'user_id' => $user->id,
+            'type' => 'statut',
+            'payload_json' => json_encode(['statut_suggere' => 'termine']),
+            'statut' => 'validee',
+        ]);
+
+        // Statut corrigé par contribution : en attente → terminé.
+        $this->journalise('validee', [
+            'etat' => 'confirme_termine',
+            'note' => null,
+            'lien' => null,
+            'annee_debut' => 2019,
+            'annee_fin' => 2023,
+        ], [
+            'etat' => 'a_verifier',
+            'note' => null,
+            'lien' => null,
+            'annee_debut' => 2019,
+            'annee_fin' => 2021,
+        ], contributionId: $contribution->id, quand: '2026-12-05 10:00:00');
+
+        // Vérification manuelle avec état antérieur journalisé.
+        $this->journalise('verification', [
+            'projet_id' => $projet->id,
+            'etat' => 'confirme_en_cours',
+            'annee_debut' => 2020,
+            'annee_fin' => 2024,
+        ], [
+            'projet_id' => $projet->id,
+            'etat' => 'a_verifier',
+            'annee_debut' => 2019,
+            'annee_fin' => 2023,
+        ], quand: '2026-12-06 10:00:00');
+
+        $this->get('/')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->has('journal.items', 2)
+                ->where('journal.items.0.detail', 'en attente de vérification → en cours ; 2019-2023 → 2020-2024')
+                ->where('journal.items.1.label', 'Statut corrigé (contribution publiée)')
+                ->where('journal.items.1.detail', 'en attente de vérification → terminé ; 2019-2021 → 2019-2023')
+        );
+    }
+
+    /**
      * Un contributeur ayant coché « rendre mes contributions anonymes » sur son
      * profil est masqué dans les espaces publics, compte ou pas.
      */

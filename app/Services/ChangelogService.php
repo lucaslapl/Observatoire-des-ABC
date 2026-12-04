@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
+use App\Models\User;
 use App\Support\LocalTime;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -37,6 +38,17 @@ class ChangelogService
         'abc:sync-confirmed-dates' => 'Synchronisation automatique',
         'abc:data-fix' => 'Audit automatique',
         'abc:merge-projects' => 'Fusion automatique',
+    ];
+
+    /** Libellés courts des verdicts, pour les diffs « avant → après ». */
+    private const ETATS_COURTS = [
+        'confirme_termine' => 'terminé',
+        'confirme_en_cours' => 'en cours',
+        'toujours_a_venir' => 'à venir',
+        'confirme_date' => 'dates confirmées',
+        'introuvable' => 'introuvable',
+        'douteux' => 'douteux',
+        'a_verifier' => 'en attente de vérification',
     ];
 
     /** Libellés des verdicts de vérification manuelle. */
@@ -115,10 +127,11 @@ class ChangelogService
         // Le LIKE attrape des faux positifs (doublon fusionné : le doublon
         // contient l'id, pas le canonique) : on affine via projetIdOf.
         $contributions = $this->contributionsOf($rows);
+        $auteurs = $this->auteursHumains($rows);
 
         return $rows
             ->filter(fn (AuditLog $row) => $this->projetIdOf($row, $contributions) === $projetId)
-            ->map(fn (AuditLog $row) => $this->entry($row, $contributions, collect(), null, $anonymiser))
+            ->map(fn (AuditLog $row) => $this->entry($row, $contributions, collect(), null, $anonymiser, $auteurs))
             ->values()
             ->all();
     }
@@ -185,10 +198,39 @@ class ChangelogService
 
         // Commune principale de chaque projet (+ le nombre d'autres communes).
         $communes = $avecCommunes ? $this->communesOf($projetIds->all()) : null;
+        $auteurs = $this->auteursHumains($rows);
 
         return $rows
-            ->map(fn (AuditLog $row) => $this->entry($row, $contributions, $projets, $communes, $anonymiser))
+            ->map(fn (AuditLog $row) => $this->entry($row, $contributions, $projets, $communes, $anonymiser, $auteurs))
             ->values()
+            ->all();
+    }
+
+    /**
+     * Résout les opérateurs humains désignés par leur email (par_admin des
+     * actions admin) en nom affiché : email => nom, ou null quand le compte
+     * a demandé l'anonymat ou n'existe plus. Un seul requête groupée.
+     *
+     * @param  Collection<int, AuditLog>  $rows
+     * @return array<string, string|null>
+     */
+    private function auteursHumains(Collection $rows): array
+    {
+        $emails = $rows
+            ->pluck('par_admin')
+            ->filter(fn ($par) => is_string($par) && str_contains($par, '@'))
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($emails === []) {
+            return [];
+        }
+
+        return User::query()
+            ->whereIn('email', $emails)
+            ->get(['email', 'name', 'contributions_anonymes'])
+            ->mapWithKeys(fn (User $u) => [$u->email => $u->contributions_anonymes ? null : $u->name])
             ->all();
     }
 
@@ -230,9 +272,10 @@ class ChangelogService
      * @param  Collection<int, Contribution>  $contributions
      * @param  Collection<string, Projet>|Collection<int, Projet>  $projets
      * @param  array<string, ?string>|null  $communes
+     * @param  array<string, string|null>  $auteurs  email => nom résolu (voir auteursHumains)
      * @return array<string, mixed>
      */
-    private function entry(AuditLog $row, Collection $contributions, Collection $projets, ?array $communes = null, bool $anonymiser = false): array
+    private function entry(AuditLog $row, Collection $contributions, Collection $projets, ?array $communes = null, bool $anonymiser = false, array $auteurs = []): array
     {
         $avant = json_decode($row->avant ?? 'null', true) ?: [];
         $apres = json_decode($row->apres ?? 'null', true) ?: [];
@@ -249,8 +292,8 @@ class ChangelogService
         return [
             'date' => LocalTime::heure($row->created_at),
             'label' => $this->label($row->action, $apres, $contribution?->type),
-            'detail' => $this->detail($row->action, $apres),
-            'auteur' => $this->auteur($row, $contribution, $anonymiser),
+            'detail' => $this->detail($row->action, $apres, $avant),
+            'auteur' => $this->auteur($row, $contribution, $anonymiser, $auteurs),
             'commune' => $communes[$projetId] ?? null,
             'projet_nom' => $nom,
             'projet_slug' => $projet?->slug,
@@ -259,15 +302,20 @@ class ChangelogService
 
     /**
      * Auteur de la modification : le contributeur pour une suggestion
-     * publique, l'opérateur sinon. Les emails et commandes artisan ne sont
-     * jamais exposés publiquement.
+     * publique, l'opérateur sinon. Les emails ne sont jamais exposés
+     * publiquement : un par_admin sous forme d'email est résolu en nom du
+     * compte correspondant (transparence sur les actions de modération) ;
+     * si le compte n'existe plus ou a demandé l'anonymat, on retombe sur
+     * « un administrateur ».
      *
      * En mode anonymiser (API publique v1), aucun nom n'est exposé : les
      * contributeurs sont crédités collectivement, les opérateurs humains
      * regroupés sous « l'équipe de l'Observatoire des ABC » ; seuls les
      * libellés des traitements automatiques (abc:…) restent lisibles.
+     *
+     * @param  array<string, string|null>  $auteurs  email => nom résolu (voir auteursHumains)
      */
-    private function auteur(AuditLog $row, ?Contribution $contribution, bool $anonymiser = false): ?string
+    private function auteur(AuditLog $row, ?Contribution $contribution, bool $anonymiser = false, array $auteurs = []): ?string
     {
         if ($row->action === 'validee') {
             if ($anonymiser) {
@@ -289,9 +337,14 @@ class ChangelogService
             return null;
         }
 
-        // Les emails ne sont jamais exposés publiquement.
+        // Les emails ne sont jamais exposés publiquement : on affiche le
+        // nom du compte correspondant, jamais l'adresse.
         if (str_contains($par, '@')) {
-            return 'un administrateur';
+            if ($anonymiser) {
+                return "l'équipe de l'Observatoire des ABC";
+            }
+
+            return $auteurs[$par] ?? 'un administrateur';
         }
 
         // API v1 : le nom d'un opérateur humain n'est jamais exposé.
@@ -354,21 +407,91 @@ class ChangelogService
     }
 
     /**
-     * Précision chiffrée pour les corrections de période, ex. « 2019-2023 ».
+     * Détail du changement effectué, pour la transparence : valeur avant →
+     * valeur après quand le journal la porte (renommage, statut, période),
+     * sinon la valeur atteinte seule (ex. « 2019-2023 »).
+     *
+     * @param  array<string, mixed>  $apres
+     * @param  array<string, mixed>  $avant
      */
-    private function detail(string $action, array $apres): ?string
+    private function detail(string $action, array $apres, array $avant): ?string
     {
         if ($action === 'projet_renomme') {
-            return isset($apres['nom_corrige']) ? "« {$apres['nom_corrige']} »" : null;
+            $ancien = $avant['nom_corrige'] ?? $avant['nom'] ?? null;
+            $nouveau = $apres['nom_corrige'] ?? $apres['nom'] ?? null;
+
+            if (! $ancien || ! $nouveau || $ancien === $nouveau) {
+                return null;
+            }
+
+            return "« {$ancien} » → « {$nouveau} »";
         }
 
-        if (! in_array($action, ['verification', 'sync_dates'], true)) {
-            return null;
+        if (in_array($action, ['verification', 'sync_dates'], true)) {
+            return $this->diffEtatEtDates($avant, $apres);
         }
 
-        $debut = $apres['annee_debut'] ?? null;
-        $fin = $apres['annee_fin'] ?? null;
+        // Contributions (validee / modifiee / retiree) : l'état de la fiche
+        // est journalisé en clair, ou imbriqué sous « verification » (voire
+        // « projet » pour les plus anciennes entrées « modifiee »).
+        if (in_array($action, ['validee', 'modifiee', 'retiree'], true)) {
+            return $this->diffEtatEtDates($this->etatJournal($avant, $action), $this->etatJournal($apres, $action));
+        }
 
+        return null;
+    }
+
+    /**
+     * Extrait l'état de vérification journalisé selon la forme de l'entrée :
+     * à plat pour les contributions appliquées/retirées, imbriqué sous
+     * « verification » (ou « projet » en format hérité) pour « modifiee ».
+     *
+     * @param  array<string, mixed>  $json
+     * @return array<string, mixed>
+     */
+    private function etatJournal(array $json, string $action): array
+    {
+        if ($action === 'modifiee') {
+            $imbrique = $json['verification'] ?? $json['projet'] ?? null;
+
+            return is_array($imbrique) ? $imbrique : $json;
+        }
+
+        return $json;
+    }
+
+    /**
+     * Diff « avant → après » du verdict et de la période : « en attente de
+     * vérification → terminé », « 2019-2023 → 2020-2024 ». Quand le journal
+     * ne porte pas l'état antérieur, seule la valeur atteinte est montrée.
+     *
+     * @param  array<string, mixed>  $avant
+     * @param  array<string, mixed>  $apres
+     */
+    private function diffEtatEtDates(array $avant, array $apres): ?string
+    {
+        $parties = [];
+
+        $etatAvant = $avant['etat'] ?? null;
+        $etatApres = $apres['etat'] ?? null;
+        if ($etatAvant !== null && $etatApres !== null && $etatAvant !== $etatApres) {
+            $parties[] = $this->etatCourt($etatAvant).' → '.$this->etatCourt($etatApres);
+        }
+
+        $periodeAvant = $this->periode($avant['annee_debut'] ?? null, $avant['annee_fin'] ?? null);
+        $periodeApres = $this->periode($apres['annee_debut'] ?? null, $apres['annee_fin'] ?? null);
+        if ($periodeApres !== null && $periodeAvant !== $periodeApres) {
+            $parties[] = $periodeAvant !== null ? "{$periodeAvant} → {$periodeApres}" : $periodeApres;
+        }
+
+        return $parties === [] ? null : implode(' ; ', $parties);
+    }
+
+    /**
+     * Formatte une période, ex. « 2019-2023 », « depuis 2019 », « jusqu'à 2023 ».
+     */
+    private function periode(mixed $debut, mixed $fin): ?string
+    {
         if ($debut === null && $fin === null) {
             return null;
         }
@@ -376,5 +499,14 @@ class ChangelogService
         return $debut === null
             ? "jusqu'à {$fin}"
             : ($fin === null ? "depuis {$debut}" : "{$debut}-{$fin}");
+    }
+
+    private function etatCourt(mixed $etat): string
+    {
+        if (! is_string($etat)) {
+            return '—';
+        }
+
+        return self::ETATS_COURTS[$etat] ?? $etat;
     }
 }
