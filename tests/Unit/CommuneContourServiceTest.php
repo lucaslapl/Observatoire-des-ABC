@@ -2,7 +2,9 @@
 
 namespace Tests\Unit;
 
+use App\Models\Commune;
 use App\Models\GeoCache;
+use App\Models\Projet;
 use App\Services\CommuneContourService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Http;
@@ -131,5 +133,31 @@ class CommuneContourServiceTest extends TestCase
         $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
         // 00000 inconnu de l'API : non mis en cache, retenté au prochain passage.
         $this->assertNull(GeoCache::find('00000')?->contour);
+    }
+
+    public function test_commande_abc_contours_prechauffe_les_codes_des_projets(): void
+    {
+        Projet::create([
+            'id' => 'abc-contours-cmd',
+            'nom' => 'ABC Contours Cmd',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        Commune::create([
+            'projet_id' => 'abc-contours-cmd',
+            'code_geographique' => '21231',
+            'libelle_geographique' => 'Dijon',
+        ]);
+        Http::fake([
+            'geo.api.gouv.fr/communes/21231*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometry(),
+                'properties' => ['code' => '21231'],
+            ]),
+        ]);
+
+        $this->artisan('abc:contours')->assertSuccessful();
+
+        $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
     }
 }
