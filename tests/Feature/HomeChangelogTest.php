@@ -449,6 +449,39 @@ class HomeChangelogTest extends TestCase
     }
 
     /**
+     * Un signalement « cet ABC n'existe pas » publié fait disparaître la
+     * fiche : le journal l'affiche comme une suppression de la carte, pas
+     * comme une « contribution publiée » générique.
+     */
+    public function test_signalement_inexistant_affiche_une_suppression_pas_une_contribution(): void
+    {
+        $projet = $this->projet('abc-doublon', 'Atlas biodiversité communal de Test');
+        $user = User::create(['name' => 'Lucas Lapl', 'email' => 'lucas@example.fr', 'password' => 'x']);
+
+        $contribution = Contribution::create([
+            'projet_id' => $projet->id,
+            'user_id' => $user->id,
+            'type' => 'signalement_inexistant',
+            'payload_json' => json_encode(['texte' => 'Doublon de abc-vannes, ligne erronée du fichier officiel.']),
+            'statut' => 'validee',
+        ]);
+
+        // Forme journalisée par applySignalementInexistant : avant porte le
+        // projet supprimé, après l'action effectivement réalisée.
+        $this->journalise('validee', ['action' => 'projet_exclu'], [
+            'projet_id' => $projet->id,
+            'nom' => $projet->nom,
+            'source' => $projet->source,
+        ], contributionId: $contribution->id, quand: '2026-12-04 10:22:00');
+
+        $this->get('/')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->has('journal.items', 1)
+                ->where('journal.items.0.label', 'Projet retiré de la carte (signalé « inexistant »)')
+                ->where('journal.items.0.projet_nom', 'Atlas biodiversité communal de Test')
+        );
+    }
+
+    /**
      * Le journal public montre une correction de contributeur dès sa
      * publication (immédiate), attribuée à son auteur — ni avant (rien
      * publié), ni anonymement.

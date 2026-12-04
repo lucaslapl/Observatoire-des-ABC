@@ -69,6 +69,10 @@ class ChangelogService
         'note' => 'Note de vérification ajoutée (contribution publiée)',
         'lien' => 'Lien source ajouté (contribution publiée)',
         'autre' => 'Contribution publiée',
+        'nouveau_projet' => 'Nouvel ABC ajouté (contribution publiée)',
+        'commune_ajout' => 'Commune(s) ajoutée(s) au périmètre (contribution publiée)',
+        'commune_retrait' => 'Commune(s) retirée(s) du périmètre (contribution publiée)',
+        'signalement_inexistant' => 'Projet retiré de la carte (signalé « inexistant »)',
     ];
 
     public function paginate(int $perPage = 5): array
