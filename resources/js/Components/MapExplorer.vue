@@ -877,11 +877,14 @@ onBeforeUnmount(() => {
 }
 .export-overlay div:last-child { margin-top: 12px; font-size: 15px; font-weight: 600; }
 .map-loading {
-    position: absolute; inset: 0; z-index: 1002;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: rgba(241,245,249,.88); color: #14532d;
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1002;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,.97); color: #14532d;
+    padding: 8px 16px; border-radius: 24px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.25);
+    font-size: 13px; font-weight: 600; white-space: nowrap;
 }
-.map-loading div:last-child { margin-top: 12px; font-size: 15px; font-weight: 600; }
+.map-loading .spinner-border { width: 1.1rem; height: 1.1rem; }
 .count-help-wrap { position: relative; display: inline-flex; }
 .count-help {
     display: inline-flex; align-items: center; justify-content: center;
