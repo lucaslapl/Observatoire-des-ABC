@@ -877,7 +877,7 @@ onBeforeUnmount(() => {
 }
 .export-overlay div:last-child { margin-top: 12px; font-size: 15px; font-weight: 600; }
 .map-loading {
-    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1002;
+    position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 1002;
     display: flex; align-items: center; gap: 10px;
     background: rgba(255,255,255,.97); color: #14532d;
     padding: 8px 16px; border-radius: 24px;
