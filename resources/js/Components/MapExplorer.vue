@@ -2,7 +2,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { router } from '@inertiajs/vue3';
-import { COLOR, METRO, DEFAULT_PALETTE_KEY, applyPalette, dStatut, fmtCount, visible } from '../map/constants.js';
+import { COLOR, METRO, DEFAULT_PALETTE_KEY, applyPalette, dStatut, fmtCount, trierParRecence, visible } from '../map/constants.js';
 import { buildPopup as buildPopupHtml, buildMultiRow, buildMultiHeader, titreHtml } from '../map/popupBuilders.js';
 import { exportMap as exportMapImage } from '../map/exportImage.js';
 
@@ -220,15 +220,14 @@ function buildMultiMarker(group) {
     const nbCommunes = distinctCommuneCodes.size;
     const count = group.length;
 
-    const majorityColor = (() => {
-        const tally = {};
-        for (const e of group) {
-            const s = dStatut(e.feats[0].properties);
-            tally[s] = (tally[s] || 0) + 1;
-        }
-        const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0];
-        return COLOR[top] || COLOR.inconnu;
-    })();
+    // Une commune qui refait un ABC (ex. Vitré 2010 puis 2026) doit afficher
+    // la situation actuelle du territoire : la pastille prend la couleur de
+    // l'ABC le plus récent (un vote majoritaire ne tranche rien à 1 contre 1
+    // et dépend de l'ordre arbitraire des sources), et le popup liste les
+    // projets du plus récent au plus ancien — même convention que les pages
+    // commune / département.
+    group.sort((a, b) => trierParRecence(a.feats[0].properties, b.feats[0].properties));
+    const couleur = COLOR[dStatut(group[0].feats[0].properties)] || COLOR.inconnu;
 
     const rows = group.map(e => buildMultiRow(e.feats[0].properties, props.isAdmin)).join('');
     const header = buildMultiHeader(count, nbCommunes, props.isAdmin);
@@ -236,7 +235,7 @@ function buildMultiMarker(group) {
     const marker = L.circleMarker([lat, lon], {
         radius: 7 + Math.min(count, 4) * 0.4,
         color: '#fff', weight: 2,
-        fillColor: majorityColor, fillOpacity: 0.95,
+        fillColor: couleur, fillOpacity: 0.95,
     });
     const firstCommune = group[0].feats[0].properties.commune;
     marker.bindTooltip(`<b>${count} ABC</b>${nbCommunes && count < nbCommunes ? ' · ' + nbCommunes + ' communes' : (firstCommune ? ' à ' + firstCommune : '')}`, { direction: 'top', offset: [0, -14], className: 'map-tooltip' });
@@ -637,7 +636,7 @@ onBeforeUnmount(() => {
                     <b>Comptage des points</b>
                     <p>Les compteurs totaux (bas) et par statut (légende) ne tiennent compte que des projets visibles dans la fenêtre courante de la carte, filtres appliqués.</p>
                     <p>Projets regroupés en un point rempli sont comptés pour leurs communes.</p>
-                    <p>Quand plusieurs ABC cohabitent à la même commune, un marqueur unique liste chaque projet avec son propre statut et son année.</p>
+                    <p>Quand plusieurs ABC cohabitent à la même commune, un marqueur unique liste chaque projet avec son propre statut et son année ; sa couleur reflète le plus récent (une commune qui refait un ABC affiche l'ABC en cours, pas l'ancien).</p>
                     <p>Les projets dont aucune commune n'a pu être géolocalisée ne figurent pas sur la carte : le compteur « projets » peut donc être inférieur au total de l'accueil.</p>
                 </span>
             </span>

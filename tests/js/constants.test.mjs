@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    visible, dStatut, fmtCount, srcChip, delBtn, srcLabel,
+    visible, dStatut, fmtCount, srcChip, delBtn, srcLabel, trierParRecence,
     COLOR, PALETTES, DEFAULT_PALETTE_KEY, applyPalette,
 } from '../../resources/js/map/constants.js';
 
@@ -85,4 +85,25 @@ test('applyPalette : mute COLOR en place, revient au défaut sur clé inconnue',
     // COLOR mute en place : les importeurs gardent la même référence
     assert.equal(COLOR, referenceCOLOR);
     assert.equal(applyPalette(DEFAULT_PALETTE_KEY), DEFAULT_PALETTE_KEY);
+});
+
+test('trierParRecence : le plus récent d\'abord (cas Vitré 2010 vs 2026)', () => {
+    const vitre2010 = { annee_debut: 2010, statut: 'termine' };
+    const vitre2026 = { annee_debut: 2026, statut: 'a_venir' };
+    assert.equal(trierParRecence(vitre2026, vitre2010) < 0, true);
+    assert.equal(trierParRecence(vitre2010, vitre2026) > 0, true);
+    assert.deepEqual([vitre2010, vitre2026].sort(trierParRecence), [vitre2026, vitre2010]);
+});
+
+test('trierParRecence : à année égale, le statut le plus actif l\'emporte', () => {
+    const enCours = { annee_debut: 2026, statut: 'en_cours' };
+    const termine = { annee_debut: 2026, statut: 'termine' };
+    assert.equal(trierParRecence(enCours, termine) < 0, true);
+    assert.equal(trierParRecence(termine, enCours) > 0, true);
+});
+
+test('trierParRecence : sans année de début = considéré le plus ancien', () => {
+    const sansAnnee = { annee_debut: null, statut: 'en_cours' };
+    const avecAnnee = { annee_debut: 2005, statut: 'termine' };
+    assert.equal(trierParRecence(avecAnnee, sansAnnee) < 0, true);
 });

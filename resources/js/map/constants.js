@@ -79,6 +79,29 @@ export const srcLabel = (s) => SRC_LABEL[s] || s || '—';
 /** Statut affiché : la vérification manuelle prime sur le statut source. */
 export const dStatut = (p) => p.statut_affichage || p.statut;
 
+/**
+ * Priorité des statuts quand plusieurs ABC coexistent sur un même point :
+ * à année égale, le statut le plus « vivant » décrit mieux la situation
+ * actuelle du territoire qu'une édition passée terminée.
+ */
+const PRIORITE_STATUT = { en_cours: 3, a_venir: 2, inconnu: 1, termine: 0 };
+
+/**
+ * Compare deux propriétés de features d'un même point, du plus récent au
+ * plus ancien : une commune qui refait un ABC (ex. Vitré 2010 puis 2026)
+ * doit afficher la pastille de l'ABC en cours, pas celle de l'édition
+ * passée. Les projets sans année de début sont considérés comme les plus
+ * anciens ; à année égale, le statut le plus actif l'emporte.
+ */
+export function trierParRecence(a, b) {
+    const ya = Number(a?.annee_debut);
+    const yb = Number(b?.annee_debut);
+    const ra = Number.isFinite(ya) ? ya : -Infinity;
+    const rb = Number.isFinite(yb) ? yb : -Infinity;
+    if (ra !== rb) return rb - ra;
+    return (PRIORITE_STATUT[dStatut(b)] ?? 0) - (PRIORITE_STATUT[dStatut(a)] ?? 0);
+}
+
 /** Badge de source : « Archives 2022 » est un instantané figé (dépréciable). */
 export function srcChip(p) {
     const l = srcLabel(p.source);
