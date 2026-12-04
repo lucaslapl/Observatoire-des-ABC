@@ -268,7 +268,7 @@ class ChangelogService
         return Contribution::query()
             ->whereIn('id', $rows->pluck('contribution_id')->filter()->unique()->values())
             ->with('user:id,name,contributions_anonymes')
-            ->get(['id', 'projet_id', 'type', 'user_id'])
+            ->get(['id', 'projet_id', 'type', 'user_id', 'payload_json'])
             ->keyBy('id');
     }
 
@@ -295,7 +295,7 @@ class ChangelogService
 
         return [
             'date' => LocalTime::heure($row->created_at),
-            'label' => $this->label($row->action, $apres, $contribution?->type),
+            'label' => $this->label($row->action, $apres, $contribution),
             'detail' => $this->detail($row->action, $apres, $avant),
             'auteur' => $this->auteur($row, $contribution, $anonymiser, $auteurs),
             'commune' => $communes[$projetId] ?? null,
@@ -386,14 +386,26 @@ class ChangelogService
             : ($row->contribution_id ? $contributions->get($row->contribution_id)?->projet_id : null);
     }
 
-    private function label(string $action, array $apres, ?string $typeContribution): string
+    private function label(string $action, array $apres, ?Contribution $contribution): string
     {
         if ($action === 'verification') {
             return self::VERDICTS[$apres['etat'] ?? ''] ?? 'Vérification manuelle';
         }
 
         if ($action === 'validee') {
-            return self::CONTRIBUTIONS[$typeContribution ?? 'autre'] ?? self::CONTRIBUTIONS['autre'];
+            $type = $contribution instanceof Contribution ? (string) $contribution->type : 'autre';
+            $label = self::CONTRIBUTIONS[$type] ?? self::CONTRIBUTIONS['autre'];
+
+            // Signalement « cet ABC n'existe pas » : la justification saisie
+            // lors du signalement accompagne la suppression dans le journal.
+            if ($type === 'signalement_inexistant' && $contribution instanceof Contribution) {
+                $motif = trim((string) (ContributionService::payloadArray($contribution)['texte'] ?? ''));
+                if ($motif !== '') {
+                    $label .= ' : '.$motif;
+                }
+            }
+
+            return $label;
         }
 
         if (str_starts_with($action, 'data_fix:')) {

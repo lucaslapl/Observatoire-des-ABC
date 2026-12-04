@@ -476,7 +476,7 @@ class HomeChangelogTest extends TestCase
 
         $this->get('/')->assertOk()->assertInertia(
             fn (Assert $page) => $page->has('journal.items', 1)
-                ->where('journal.items.0.label', 'Projet retiré de la carte (signalé « inexistant »)')
+                ->where('journal.items.0.label', 'Projet retiré de la carte (signalé « inexistant ») : Doublon de abc-vannes, ligne erronée du fichier officiel.')
                 ->where('journal.items.0.projet_nom', 'Atlas biodiversité communal de Test')
         );
     }

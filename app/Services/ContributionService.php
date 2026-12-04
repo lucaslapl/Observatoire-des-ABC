@@ -757,7 +757,7 @@ class ContributionService
      *
      * @return array<string, mixed>
      */
-    public function payloadArray(Contribution $c): array
+    public static function payloadArray(Contribution $c): array
     {
         $payload = $c->payload_json ?? [];
         $payload = is_array($payload) ? $payload : (json_decode((string) $payload, true) ?: []);
