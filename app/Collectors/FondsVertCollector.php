@@ -54,7 +54,7 @@ class FondsVertCollector
         $stats = ['rattaches' => 0, 'en_worklist' => 0];
 
         // Index des projets par nom normalisé (une passe pour tout le collect).
-        $projetsParNom = Projet::query()->get(['id', 'nom', 'structure_porteuse'])
+        $projetsParNom = Projet::query()->get(['id', 'nom', 'nom_corrige', 'structure_porteuse'])
             ->groupBy(fn (Projet $p) => $this->ids->slug((string) $p->nom));
 
         foreach ($specs as $s) {
@@ -196,7 +196,10 @@ class FondsVertCollector
 
         if ($ambigus && $ambigus->isNotEmpty()
             && ! $this->ids->estNomGenerique($nom)
-            && ! $this->doublons->estNonDoublon($this->ids->slug($nom))) {
+            && ! $this->doublons->estNonDoublon($this->ids->slug($nom))
+            // Un candidat renommé a été identifié humainement : l'ambiguïté
+            // est tranchée, pas de note « Doublon suspect ».
+            && ! $ambigus->contains(fn (Projet $c) => $c->nom_corrige !== null)) {
             foreach ($ambigus as $candidat) {
                 $note = "Doublon suspect ({$marqueur}) : « {$nom} »{$detail} semble financer ce projet, mais d'autres projets portent le même nom.";
                 $verification = Verification::find($candidat->id);

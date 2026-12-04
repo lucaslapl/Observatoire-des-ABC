@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\ProjectAlias;
 use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Services\DoublonSuspectService;
@@ -72,9 +73,74 @@ class ProjetController extends Controller
     }
 
     /**
+     * Renomme un projet dont le nom source est générique ou erroné (ex. « Atlas
+     * de la Biodiversité Communale » pour l'ABC de Vitré en cours). Réservé
+     * aux admins et modérateurs (le renommage change le slug, donc l'URL). La
+     * correction va dans `nom_corrige` : le nom brut de la source reste intact
+     * et le collect ne l'écrasera jamais. Le slug est régénéré d'après le nom
+     * affiché et l'ancien slug devient un alias (redirection 301, jamais de
+     * 404). Si le nom saisi est identique au nom source, la correction est
+     * simplement retirée. Journal d'audit systématique.
+     */
+    public function renommer(Request $request, Projet $projet, DoublonSuspectService $doublons): JsonResponse
+    {
+        $validated = $request->validate([
+            'nom' => ['required', 'string', 'max:120'],
+            'motif' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $nom = trim($validated['nom']);
+        $avant = [
+            'projet_id' => $projet->id,
+            'nom' => $projet->nom,
+            'nom_corrige' => $projet->nom_corrige,
+            'slug' => $projet->slug,
+        ];
+
+        $projet->nom_corrige = $nom === $projet->nom ? null : $nom;
+
+        $nouveauSlug = Projet::makeUniqueSlug($projet->nom_affiche, $projet->id);
+        if ($nouveauSlug !== $projet->slug) {
+            ProjectAlias::updateOrCreate(
+                ['alias_slug' => $projet->slug],
+                [
+                    'project_id' => $projet->id,
+                    'alias_project_id' => null,
+                    'source' => 'renommage',
+                    'motif' => $validated['motif'] ?? null,
+                    'created_by' => $request->user()?->email,
+                ],
+            );
+            $projet->slug = $nouveauSlug;
+        }
+        $projet->save();
+
+        // La correction humaine du nom tranche l'ambiguïté « Doublon
+        // suspect » portée par le nom source (générique ou homonyme).
+        $notesRetirees = $doublons->retirerNotesDoublonProjet($projet->id);
+
+        AuditLog::create([
+            'contribution_id' => null,
+            'action' => 'projet_renomme',
+            'avant' => json_encode($avant),
+            'apres' => json_encode([
+                'projet_id' => $projet->id,
+                'nom' => $projet->nom,
+                'nom_corrige' => $projet->nom_corrige,
+                'slug' => $projet->slug,
+                'notes_doublon_retirees' => $notesRetirees,
+            ]),
+            'par_admin' => $request->user()?->email,
+        ]);
+
+        return response()->json(['ok' => true, 'nom' => $projet->nom_affiche, 'slug' => $projet->slug, 'notes_retirees' => $notesRetirees]);
+    }
+
+    /**
      * Recherche de projets (id, nom, structure) pour choisir le projet
      * canonique lors d'une fusion depuis le panneau. Insensible à la
-     * casse sur PostgreSQL comme sur SQLite.
+     * casse sur PostgreSQL comme sur SQLite. Cherche aussi dans le nom
+     * corrigé : c'est le nom affiché publiquement.
      */
     public function recherche(Request $request): JsonResponse
     {
@@ -82,11 +148,21 @@ class ProjetController extends Controller
 
         $rows = Projet::query()
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
-                ->whereRaw('lower(nom) like ?', ["%{$q}%"])
+                ->whereRaw('lower(COALESCE(nom_corrige, nom)) like ?', ["%{$q}%"])
                 ->orWhereRaw('lower(structure_porteuse) like ?', ["%{$q}%"])))
-            ->orderBy('nom')
+            ->orderByRaw('lower(COALESCE(nom_corrige, nom))')
             ->limit(15)
-            ->get(['id', 'nom', 'structure_porteuse', 'annee_debut', 'annee_fin', 'statut', 'source']);
+            ->get(['id', 'nom', 'nom_corrige', 'structure_porteuse', 'annee_debut', 'annee_fin', 'statut', 'source'])
+            ->map(fn (Projet $p) => [
+                'id' => $p->id,
+                'nom' => $p->nom_affiche,
+                'nom_source' => $p->nom,
+                'structure_porteuse' => $p->structure_porteuse,
+                'annee_debut' => $p->annee_debut,
+                'annee_fin' => $p->annee_fin,
+                'statut' => $p->statut,
+                'source' => $p->source,
+            ]);
 
         return response()->json(['projets' => $rows]);
     }
@@ -169,7 +245,7 @@ class ProjetController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $logs = AuditLog::query()
-            ->whereIn('action', ['fusion', 'projet_supprime', 'exclusion_retiree', 'doublon_non_confirme', 'verification'])
+            ->whereIn('action', ['fusion', 'projet_supprime', 'projet_renomme', 'exclusion_retiree', 'doublon_non_confirme', 'verification'])
             ->orderByDesc('created_at')
             ->get();
         $exclusions = ProjectExclusion::query()->orderByDesc('created_at')->get();

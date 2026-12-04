@@ -109,7 +109,7 @@ class PageController extends Controller
 
         return Inertia::render('ProjetPatrimoine', [
             'projet' => [
-                'nom' => $projet->nom,
+                'nom' => $projet->nom_affiche,
                 'slug' => $projet->slug,
                 'region_label' => $regionLabel,
                 'region_slug' => $regionLabel ? $this->landing->regionSlug($regionLabel) : null,

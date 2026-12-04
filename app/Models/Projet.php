@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -15,6 +16,8 @@ use Illuminate\Support\Str;
  * @property string|null $departement
  * @property string|null $region
  * @property string|null $verif_etat alias du join verifications (ApiV1Service)
+ * @property string|null $nom_corrige surcharge d'affichage posée par un admin
+ * @property string $nom_affiche nom_corrige ?? nom (accessor)
  */
 class Projet extends Model
 {
@@ -23,7 +26,7 @@ class Projet extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'nom', 'slug', 'structure_porteuse', 'type_de_structure_porteuse',
+        'id', 'nom', 'nom_corrige', 'slug', 'structure_porteuse', 'type_de_structure_porteuse',
         'annee_debut', 'annee_fin', 'avancement_raw', 'statut',
         'potentiellement_termine', 'potentiellement_en_cours', 'estime_termine',
         'statut_maj_at', 'ami_ofb', 'source', 'url_page',
@@ -36,6 +39,16 @@ class Projet extends Model
                 $projet->slug = static::makeUniqueSlug($projet->nom, $projet->id);
             }
         });
+    }
+
+    /**
+     * Nom affiché : la correction humaine (`nom_corrige`, posée par un admin)
+     * prime sur le nom brut de la source. Le collect ne écrivant jamais
+     * `nom_corrige`, la correction survit aux upserts.
+     */
+    protected function nomAffiche(): Attribute
+    {
+        return Attribute::get(fn () => $this->nom_corrige ?? $this->nom);
     }
 
     public static function makeUniqueSlug(?string $nom, ?string $ignoreId = null): string

@@ -164,6 +164,45 @@ const confirmerNonDoublon = async () => {
     }
 };
 
+// Renommage d'un projet au nom source générique ou erroné (admin) : la
+// correction va dans nom_corrige (le collect ne l'écrasera pas), le slug
+// est régénéré et l'ancien slug redirige en 301. Journalisé.
+const renommage = reactive({
+    ouvert: false, projet: null, nom: '', motif: '', sending: false, message: '', ok: false,
+});
+const ouvrirRenommage = (p) => {
+    renommage.ouvert = true;
+    renommage.projet = p;
+    renommage.nom = p.nom || '';
+    renommage.motif = '';
+    renommage.message = '';
+    renommage.ok = false;
+};
+const fermerRenommage = () => { renommage.ouvert = false; renommage.projet = null; };
+
+const confirmerRenommage = async () => {
+    if (!renommage.projet || renommage.sending) return;
+    renommage.message = '';
+    renommage.ok = false;
+    renommage.sending = true;
+    try {
+        const r = await axios.post(`/api/admin/projets/${encodeURIComponent(renommage.projet.id)}/renommer`, {
+            nom: renommage.nom,
+            motif: renommage.motif || null,
+        });
+        fermerRenommage();
+        fache.type = 'success';
+        fache.message = `Projet renommé en « ${r.data.nom} » (${r.data.slug}) : ancien slug redirigé en 301, audit journalisé.`
+            + ' Le collect ne touchera pas cette correction.';
+        router.reload({ only: ['projets', 'compteurs'] });
+    } catch (err) {
+        renommage.ok = false;
+        renommage.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+    } finally {
+        renommage.sending = false;
+    }
+};
+
 let fusionTimer = null;
 const chercherProjets = (q) => {
     if (fusionTimer) clearTimeout(fusionTimer);
@@ -413,6 +452,15 @@ const save = async (p, f) => {
                                 <div v-if="p.note_auto" class="small text-muted mt-1" :title="p.note_auto">
                                     <div v-for="(ligne, i) in p.note_auto.split('\n')" :key="i">{{ ligne }}</div>
                                 </div>
+                                <div v-if="peutTrancher" class="d-flex gap-1 flex-wrap mt-1">
+                                    <button
+                                        type="button" class="btn btn-sm btn-outline-secondary"
+                                        title="Corriger un nom source générique ou erroné (ex. « Atlas de la Biodiversité Communale »). Le slug est régénéré, l'ancienne URL redirige en 301"
+                                        @click="ouvrirRenommage(p)"
+                                    >
+                                        <i class="bi bi-pencil me-1" aria-hidden="true"></i>Renommer
+                                    </button>
+                                </div>
                                 <div v-if="isAdmin && p.note_auto && p.note_auto.includes('Doublon suspect')" class="d-flex gap-1 flex-wrap mt-1">
                                     <button
                                         type="button" class="btn btn-sm btn-outline-danger"
@@ -623,6 +671,48 @@ const save = async (p, f) => {
                         <button type="button" class="btn btn-sm btn-outline-secondary" @click="fermerNonDoublon">Fermer</button>
                         <button type="button" class="btn btn-sm btn-secondary" :disabled="nonDoublon.sending" @click="confirmerNonDoublon">
                             {{ nonDoublon.sending ? 'Application…' : 'Confirmer : ce n\'est pas un doublon' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="renommage.ouvert" class="sugg-backdrop" @click.self="fermerRenommage">
+                <div class="sugg-modal" role="dialog" aria-modal="true" aria-labelledby="renommage-titre" tabindex="-1" @keydown.esc="fermerRenommage">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h2 id="renommage-titre" class="h6 mb-1">Renommer le projet</h2>
+                            <div class="small text-muted">
+                                <span class="nom">{{ renommage.projet?.nom }}</span>
+                                <span class="text-muted"> · {{ renommage.projet?.id }}</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" aria-label="Fermer" @click="fermerRenommage"></button>
+                    </div>
+
+                    <p class="small text-muted mb-3">
+                        Pour un nom source générique ou erroné (ex. « Atlas de la Biodiversité Communale »
+                        pour un ABC précis). La correction est enregistrée à part : <b>le nom brut de la source
+                        reste intact</b> et le collect ne l'écrasera jamais. Le slug (l'URL /abc/…) est régénéré
+                        d'après le nouveau nom et l'ancienne URL redirige en <b>301</b> — aucun lien perdu.
+                        Saisissez le nom source tel quel pour simplement retirer une correction existante.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label small mb-1">Nouveau nom affiché <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" placeholder="Ex. ABC de Vitré 2026" v-model="renommage.nom" maxlength="120" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small mb-1">Motif <span class="text-muted">(journalisé, optionnel)</span></label>
+                        <input type="text" class="form-control" placeholder="Ex. nom générique dans la source Fonds vert" v-model="renommage.motif" />
+                    </div>
+
+                    <div v-if="renommage.message" class="small mb-2" :class="renommage.ok ? 'text-success' : 'text-danger'">{{ renommage.message }}</div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="fermerRenommage">Fermer</button>
+                        <button type="button" class="btn btn-sm btn-primary" :disabled="renommage.sending || !renommage.nom.trim()" @click="confirmerRenommage">
+                            {{ renommage.sending ? 'Renommage…' : 'Renommer' }}
                         </button>
                     </div>
                 </div>

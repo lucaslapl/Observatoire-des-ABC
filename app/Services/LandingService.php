@@ -176,7 +176,7 @@ class LandingService
 
         return [
             'id' => $projet->id,
-            'nom' => $this->noms->projet($projet->nom, $projet->structure_porteuse),
+            'nom' => $this->noms->projet($projet->nom_affiche, $projet->structure_porteuse),
             'slug' => $projet->slug,
             'structure_porteuse' => $this->noms->structurePorteuse($projet->structure_porteuse),
             'type_de_structure_porteuse' => $projet->type_de_structure_porteuse,
@@ -235,7 +235,7 @@ class LandingService
         // On liste les projets même quand l'association est marquée « anomalie » :
         // la carte les affiche (points rouges) et la page doit refléter ces données.
         $rows = Commune::query()
-            ->with('projet:id,nom,slug,statut,annee_debut,source', 'projet.verification:projet_id,etat')
+            ->with('projet:id,nom,nom_corrige,slug,statut,annee_debut,source', 'projet.verification:projet_id,etat')
             ->where('code_geographique', $code)
             ->orderBy('projet_id')
             ->get();
@@ -279,7 +279,7 @@ class LandingService
 
                 return [
                     'projet_id' => $first->projet_id,
-                    'nom' => $p ? $this->noms->projet($p->nom, $p->structure_porteuse) : null,
+                    'nom' => $p ? $this->noms->projet($p->nom_affiche, $p->structure_porteuse) : null,
                     'slug' => $p?->slug,
                     'statut' => $statutAffiche,
                     'statut_label' => $p ? $this->statutLabel($statutAffiche) : null,
@@ -314,7 +314,7 @@ class LandingService
         // on les rattrape via le préfixe du code INSEE (2 chiffres métropole/Corse,
         // 3 chiffres outre-mer), tout en gardant la colonne comme source de vérité.
         $rows = Commune::query()
-            ->with('projet:id,nom,slug,statut,annee_debut,source', 'projet.verification:projet_id,etat')
+            ->with('projet:id,nom,nom_corrige,slug,statut,annee_debut,source', 'projet.verification:projet_id,etat')
             ->where(fn ($q) => $q
                 ->whereRaw('LOWER(SUBSTR(code_geographique, 1, ?)) = ?', [$len, $norm])
                 ->orWhereRaw('LOWER(departement) = ?', [$norm]))
@@ -357,7 +357,7 @@ class LandingService
 
                 return [
                     'projet_id' => $first->projet_id,
-                    'nom' => $p ? $this->noms->projet($p->nom, $p->structure_porteuse) : null,
+                    'nom' => $p ? $this->noms->projet($p->nom_affiche, $p->structure_porteuse) : null,
                     'slug' => $p?->slug,
                     'statut_label' => $p ? $this->statutLabel($statutAffiche) : null,
                     'statut' => $statutAffiche,
@@ -549,7 +549,7 @@ class LandingService
             $projetVoisin = $projets->get($projetId);
             $result[] = [
                 'projet_id' => $projetId,
-                'nom' => $projetVoisin ? $this->noms->projet($projetVoisin->nom) : null,
+                'nom' => $projetVoisin ? $this->noms->projet($projetVoisin->nom_affiche) : null,
                 'slug' => $projetVoisin?->slug,
                 'commune' => $voisin['commune'],
                 'code' => $voisin['code'],

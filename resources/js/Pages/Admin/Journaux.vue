@@ -9,6 +9,7 @@ defineProps({
     recentes: { type: Number, default: 0 },
     journalVerifications: { type: Object, required: true },
     journalFusions: { type: Object, required: true },
+    journalRenommages: { type: Object, required: true },
 });
 
 const verdictLabel = (v) => (VERDICT[v] || {}).label || v;
@@ -79,6 +80,37 @@ const formatDateTimeFr = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleStrin
                     </li>
                 </ul>
                 <Pagination :paginator="journalFusions" page-param="fpage" />
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-white fw-semibold py-2">
+                <i class="bi bi-pencil me-1" aria-hidden="true"></i>
+                Renommages de projets <span class="text-muted fw-normal">({{ journalRenommages.total }})</span>
+            </div>
+            <div class="card-body py-2">
+                <div v-if="journalRenommages.data.length === 0" class="text-muted small py-2">
+                    Aucun renommage enregistré pour l'instant. Les corrections de noms génériques ou erronés
+                    (depuis /verify) apparaissent ici : le nom de la source reste intact, le collect ne
+                    touche pas la correction, et l'ancienne URL redirige en 301.
+                </div>
+                <ul v-else class="list-group list-group-flush">
+                    <li v-for="(r, i) in journalRenommages.data" :key="i" class="list-group-item px-0 py-2">
+                        <div class="d-flex flex-wrap align-items-baseline gap-2">
+                            <span class="fw-semibold small">{{ r.nom_corrige || r.nom_source || r.projet_id }}</span>
+                            <span class="small text-muted">{{ r.projet_id }}</span>
+                            <span class="ms-auto small text-muted">{{ formatDateTimeFr(r.date) }}</span>
+                        </div>
+                        <div class="small text-muted">
+                            <i class="bi bi-person-check me-1" aria-hidden="true"></i>{{ r.par || 'compte supprimé' }}
+                            <template v-if="r.nom_corrige && r.nom_source && r.nom_corrige !== r.nom_source">
+                                — nom source : « {{ r.nom_source }} »
+                            </template>
+                            <template v-if="r.slug"> · slug : {{ r.slug }}</template>
+                        </div>
+                    </li>
+                </ul>
+                <Pagination :paginator="journalRenommages" page-param="rpage" />
             </div>
         </div>
 

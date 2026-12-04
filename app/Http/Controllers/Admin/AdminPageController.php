@@ -163,9 +163,30 @@ class AdminPageController extends Controller
                 ];
             });
 
+        $renommages = AuditLog::query()
+            ->where('action', 'projet_renomme')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(self::PER_PAGE, ['*'], 'rpage')
+            ->withQueryString()
+            ->through(function (AuditLog $log) {
+                $avant = json_decode($log->avant ?? 'null', true) ?: [];
+                $apres = json_decode($log->apres ?? 'null', true) ?: [];
+
+                return [
+                    'date' => LocalTime::heure($log->created_at),
+                    'projet_id' => $apres['projet_id'] ?? $avant['projet_id'] ?? '',
+                    'nom_source' => $avant['nom'] ?? '',
+                    'nom_corrige' => $apres['nom_corrige'] ?? null,
+                    'slug' => $apres['slug'] ?? '',
+                    'par' => $log->par_admin,
+                ];
+            });
+
         return Inertia::render('Admin/Journaux', $this->baseProps() + [
             'journalVerifications' => $verifications,
             'journalFusions' => $fusions,
+            'journalRenommages' => $renommages,
         ]);
     }
 

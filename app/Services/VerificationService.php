@@ -24,6 +24,7 @@ class VerificationService
             ->select([
                 'p.id',
                 'p.nom',
+                'p.nom_corrige',
                 'p.slug',
                 'p.structure_porteuse',
                 'p.annee_debut',
@@ -100,7 +101,7 @@ class VerificationService
 
             return [
                 'id' => $p->id,
-                'nom' => $p->nom,
+                'nom' => $p->nom_corrige ?? $p->nom,
                 'slug' => $p->slug,
                 'structure_porteuse' => $p->structure_porteuse,
                 'annee_debut' => $p->annee_debut,

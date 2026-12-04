@@ -23,14 +23,14 @@ class ChangelogService
      * Actions de l'audit qui modifient les données publiées, affichées dans
      * l'historique complet d'une fiche projet.
      */
-    private const ACTIONS_FICHE = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'sync_dates', 'projet_supprime'];
+    private const ACTIONS_FICHE = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'sync_dates', 'projet_supprime', 'projet_renomme'];
 
     /**
      * Actions affichées sur l'accueil : les corrections automatiques (audit
      * data_fix, synchronisation des dates) n'y figurent pas — elles restent
      * visibles dans l'historique des fiches concernées.
      */
-    private const ACTIONS_ACCUEIL = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'projet_supprime'];
+    private const ACTIONS_ACCUEIL = ['verification', 'validee', 'retiree', 'modifiee', 'fusion', 'projet_supprime', 'projet_renomme'];
 
     /** Libellés des acteurs non humains (commandes artisan journalisées). */
     private const COMMANDES = [
@@ -180,7 +180,7 @@ class ChangelogService
             ->values();
         $projets = Projet::query()
             ->whereIn('id', $projetIds)
-            ->get(['id', 'nom', 'slug'])
+            ->get(['id', 'nom', 'nom_corrige', 'slug'])
             ->keyBy('id');
 
         // Commune principale de chaque projet (+ le nombre d'autres communes).
@@ -243,7 +243,7 @@ class ChangelogService
 
         // Nom du projet : la fiche si elle existe encore, sinon le nom
         // figé dans le journal (fiche supprimée, ou fusion vers un canonique).
-        $nom = $projet !== null ? $projet->nom : null;
+        $nom = $projet !== null ? $projet->nom_affiche : null;
         $nom ??= $apres['nom'] ?? $avant['nom'] ?? $apres['canonique']['nom'] ?? null;
 
         return [
@@ -349,6 +349,7 @@ class ChangelogService
             'fusion' => 'Doublon fusionné',
             'sync_dates' => 'Dates resynchronisées',
             'projet_supprime' => 'Projet retiré de la carte',
+            'projet_renomme' => 'Nom du projet corrigé',
         ][$action] ?? 'Mise à jour';
     }
 
@@ -357,6 +358,10 @@ class ChangelogService
      */
     private function detail(string $action, array $apres): ?string
     {
+        if ($action === 'projet_renomme') {
+            return isset($apres['nom_corrige']) ? "« {$apres['nom_corrige']} »" : null;
+        }
+
         if (! in_array($action, ['verification', 'sync_dates'], true)) {
             return null;
         }

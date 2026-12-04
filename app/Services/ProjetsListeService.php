@@ -87,7 +87,7 @@ class ProjetsListeService
 
         $rows = $this->requete($params)
             ->orderByRaw($this->triSql($params['tri']).' '.($params['sens'] === 'desc' ? 'DESC' : 'ASC').$this->nullsLast($params['tri']))
-            ->orderByRaw('LOWER(projets.nom)')
+            ->orderByRaw('LOWER(COALESCE(projets.nom_corrige, projets.nom))')
             ->forPage($page, self::PAR_PAGE)
             ->get()
             ->all();
@@ -115,7 +115,7 @@ class ProjetsListeService
         $q = Projet::query()
             ->leftJoin('verifications', 'verifications.projet_id', '=', 'projets.id')
             ->select([
-                'projets.id', 'projets.nom', 'projets.slug', 'projets.structure_porteuse',
+                'projets.id', 'projets.nom', 'projets.nom_corrige', 'projets.slug', 'projets.structure_porteuse',
                 'projets.annee_debut', 'projets.annee_fin', 'projets.statut',
                 'projets.source', 'projets.ami_ofb',
                 'verifications.etat AS verif_etat',
@@ -141,7 +141,7 @@ class ProjetsListeService
         if ($params['q'] !== null) {
             $motif = $this->motif($params['q']);
             $q->where(function ($w) use ($motif) {
-                $w->whereRaw('LOWER(projets.nom) LIKE ?', [$motif])
+                $w->whereRaw('LOWER(COALESCE(projets.nom_corrige, projets.nom)) LIKE ?', [$motif])
                     ->orWhereRaw("LOWER(COALESCE(projets.structure_porteuse, '')) LIKE ?", [$motif])
                     ->orWhereRaw('EXISTS (SELECT 1 FROM communes c WHERE c.projet_id = projets.id'
                         .' AND (LOWER(c.libelle_geographique) LIKE ? OR c.code_geographique LIKE ?))', [$motif, $motif]);
@@ -481,7 +481,7 @@ class ProjetsListeService
 
             $items[] = [
                 'id' => $r->id,
-                'nom' => $this->noms->projet($r->nom, $r->structure_porteuse),
+                'nom' => $this->noms->projet($r->nom_affiche, $r->structure_porteuse),
                 'slug' => $r->slug,
                 'structure_porteuse' => $this->noms->structurePorteuse($r->structure_porteuse),
                 'statut' => $r->statut_affiche,
@@ -524,7 +524,7 @@ class ProjetsListeService
             'superficie' => 'superficie',
             'densite' => 'densite',
             'aires' => 'nb_aires',
-            default => 'LOWER(projets.nom)',
+            default => 'LOWER(COALESCE(projets.nom_corrige, projets.nom))',
         };
     }
 

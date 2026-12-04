@@ -97,6 +97,9 @@ Route::middleware('web')->group(function () {
         Route::get('/admin/contributions', [AdminContributionController::class, 'index']);
         Route::post('/admin/contributions/{id}/retirer', [AdminContributionController::class, 'retirer']);
         Route::post('/admin/contributions/{id}/modifier', [AdminContributionController::class, 'modifier']);
+        // Le renommage change le slug (URL) du projet : ouvert aux
+        // modérateurs (experts de confiance), comme les verdicts.
+        Route::post('/admin/projets/{projet}/renommer', [AdminProjetController::class, 'renommer']);
     });
 
     // Maintenance : administrateurs uniquement.

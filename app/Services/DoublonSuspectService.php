@@ -34,14 +34,17 @@ class DoublonSuspectService
      */
     public function signalerHomonymes(): int
     {
+        // Groupement d'après le nom affiché : un projet renommé (nom_corrige)
+        // quitte le groupe générique de son nom source — l'homonymie y a été
+        // tranchée humainement.
         $groupes = Projet::query()
-            ->get(['id', 'nom'])
-            ->groupBy(fn (Projet $p) => $this->ids->slug((string) $p->nom));
+            ->get(['id', 'nom', 'nom_corrige'])
+            ->groupBy(fn (Projet $p) => $this->ids->slug((string) $p->nom_affiche));
 
         $signales = 0;
         foreach ($groupes as $slug => $membres) {
             if ($membres->count() < 2
-                || $this->ids->estNomGenerique((string) $membres->first()->nom)
+                || $this->ids->estNomGenerique((string) $membres->first()->nom_affiche)
                 || $this->estNonDoublon((string) $slug)) {
                 continue;
             }
@@ -49,7 +52,7 @@ class DoublonSuspectService
             $ids = $membres->pluck('id')->sort()->values();
             $ligne = sprintf(
                 'Doublon suspect (homonymie) : « %s » est porté par %d projets (%s) — éditions distinctes ou doublon, à fusionner si nécessaire.',
-                (string) $membres->first()->nom,
+                (string) $membres->first()->nom_affiche,
                 $ids->count(),
                 $ids->implode(', '),
             );
@@ -161,6 +164,30 @@ class DoublonSuspectService
     }
 
     /**
+     * Retire toutes les lignes « Doublon suspect » de la note automatique
+     * d'un projet : utilisé quand un admin renomme le projet — la correction
+     * humaine du nom tranche l'ambiguïté, le collect ne recréera pas la note.
+     *
+     * @return int 1 si la note a été modifiée, 0 sinon
+     */
+    public function retirerNotesDoublonProjet(string $projetId): int
+    {
+        $verification = Verification::find($projetId);
+        if (! $verification || $verification->note_auto === null) {
+            return 0;
+        }
+
+        $nettoyee = $this->retirerLignesDoublon($verification->note_auto);
+        if ($nettoyee === $verification->note_auto) {
+            return 0;
+        }
+
+        $verification->update(['note_auto' => $nettoyee]);
+
+        return 1;
+    }
+
+    /**
      * Retire toutes les lignes « Doublon suspect » d'une note automatique,
      * sans toucher aux autres motifs ni aux notes humaines.
      */
@@ -257,10 +284,12 @@ class DoublonSuspectService
             return true;
         }
 
+        // Comptage d'après le nom affiché : un projet renommé quitte le
+        // groupe de son nom source (l'ambiguïté y a été tranchée humainement).
         $homonymes = Projet::query()
             ->whereKeyNot($ignorerIds)
-            ->get(['nom'])
-            ->filter(fn (Projet $p) => $this->ids->slug((string) $p->nom) === $slug);
+            ->get(['nom', 'nom_corrige'])
+            ->filter(fn (Projet $p) => $this->ids->slug((string) $p->nom_affiche) === $slug);
 
         return $homonymes->count() <= 1;
     }

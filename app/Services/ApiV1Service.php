@@ -430,7 +430,7 @@ class ApiV1Service
 
             return [
                 'id' => $projet->id,
-                'nom' => $projet->nom,
+                'nom' => $projet->nom_affiche,
                 'slug' => $projet->slug,
                 'structure_porteuse' => $projet->structure_porteuse,
                 'annee_debut' => $projet->annee_debut,
