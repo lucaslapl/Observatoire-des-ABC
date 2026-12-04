@@ -37,6 +37,7 @@ const regionOptions = ref([]);
 const yearOptions = ref([]);
 const counts = reactive({ en_cours: 0, a_venir: 0, termine: 0, inconnu: 0, projets: 0, verif: 0, estime: 0, pt: 0, pec: 0, stale: 0, ano: 0 });
 const countLine = ref('chargement…');
+const loading = ref(true);
 const legendRetracted = ref(false);
 const tileOpen = ref(false);
 const exportOpen = ref(false);
@@ -568,6 +569,7 @@ onMounted(async () => {
 });
 
 async function loadData() {
+    loading.value = true;
     try {
         // Revalidation systématique de l'ETag : la publication étant
         // immédiate (modération a posteriori), la carte doit refléter les
@@ -583,6 +585,8 @@ async function loadData() {
     } catch (e) {
         countLine.value = 'Erreur de chargement';
         console.error(e);
+    } finally {
+        loading.value = false;
     }
 }
 
@@ -710,6 +714,10 @@ onBeforeUnmount(() => {
             <div class="map-north">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 5 22 12 16 19 22 12 3" fill="#dc2626"/></svg>
                 <span style="font-size:15px">N</span>
+            </div>
+            <div v-if="loading" class="map-loading">
+                <div class="spinner-border" role="status"><span class="visually-hidden">Chargement des ABC…</span></div>
+                <div>Chargement des ABC…</div>
             </div>
         </div>
 
@@ -868,6 +876,12 @@ onBeforeUnmount(() => {
     background: rgba(0,0,0,.55); color: #fff;
 }
 .export-overlay div:last-child { margin-top: 12px; font-size: 15px; font-weight: 600; }
+.map-loading {
+    position: absolute; inset: 0; z-index: 1002;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(241,245,249,.88); color: #14532d;
+}
+.map-loading div:last-child { margin-top: 12px; font-size: 15px; font-weight: 600; }
 .count-help-wrap { position: relative; display: inline-flex; }
 .count-help {
     display: inline-flex; align-items: center; justify-content: center;
