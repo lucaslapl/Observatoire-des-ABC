@@ -87,6 +87,11 @@ Route::middleware('web')->group(function () {
         ->where('code', '[0-9A-Za-z]{2,5}')
         ->middleware('throttle:60,1')
         ->name('communes.contour');
+    // Tous les contours du périmètre d'un ABC en une requête (mini-carte
+    // des fiches) : cache serveur d'abord, pool de 12 pour les manquants.
+    Route::get('/projets/{id}/contours', [CommuneContourController::class, 'projet'])
+        ->middleware('throttle:30,1')
+        ->name('projets.contours');
     Route::get('/meta', [MetaController::class, 'index']);
     Route::get('/stats', [StatsController::class, 'index']);
     Route::get('/diag', [DiagController::class, 'index']);

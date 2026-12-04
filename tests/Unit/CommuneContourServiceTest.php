@@ -79,4 +79,57 @@ class CommuneContourServiceTest extends TestCase
         $this->assertNull(app(CommuneContourService::class)->contour('54395'));
         $this->assertNull(GeoCache::find('54395')?->contour);
     }
+
+    public function test_contours_en_batch_ne_requete_que_les_codes_manquants(): void
+    {
+        GeoCache::create([
+            'code_geographique' => '54395',
+            'lon' => 6.18,
+            'lat' => 48.69,
+            'contour' => $this->geometry(),
+        ]);
+        Http::fake([
+            'geo.api.gouv.fr/communes/21231*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometry(),
+                'properties' => ['code' => '21231'],
+            ]),
+        ]);
+
+        $contours = app(CommuneContourService::class)->contours(['54395', '21231']);
+
+        // PHP transtype les clés numériques en entiers : comparaison non stricte.
+        $this->assertEquals(['54395', '21231'], array_keys($contours));
+        $this->assertSame('Polygon', $contours['21231']['type']);
+        // Un seul appel amont : 54395 était déjà en cache.
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/communes/21231'));
+    }
+
+    public function test_prechauffer_ne_retourne_que_les_codes_sans_contour(): void
+    {
+        GeoCache::create([
+            'code_geographique' => '54395',
+            'lon' => 6.18,
+            'lat' => 48.69,
+            'contour' => $this->geometry(),
+        ]);
+        Http::fake([
+            'geo.api.gouv.fr/communes/21231*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometry(),
+                'properties' => ['code' => '21231'],
+            ]),
+            'geo.api.gouv.fr/communes/00000*' => Http::response('Not Found', 404),
+        ]);
+
+        $result = app(CommuneContourService::class)->prechauffer(['54395', '21231', '00000']);
+
+        $this->assertSame(3, $result['total']);
+        $this->assertSame(1, $result['en_cache']);
+        $this->assertSame(2, $result['fetched']);
+        $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
+        // 00000 inconnu de l'API : non mis en cache, retenté au prochain passage.
+        $this->assertNull(GeoCache::find('00000')?->contour);
+    }
 }

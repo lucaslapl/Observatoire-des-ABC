@@ -140,20 +140,23 @@ function onCvdToggle() {
 }
 
 /* Contours des communes, chargés après le rendu de la carte (lazy) :
-   une requête par code INSEE, mise en cache côté serveur (geo_cache).
+   UNE requête batch pour tout le périmètre, mise en cache côté serveur
+   (geo_cache, préchauffé par abc:collect / abc:geocode).
    Retourne les bounds des contours dessinés (vide si aucun). */
 async function addContours() {
     const st = props.projet.statut;
     const bounds = L.latLngBounds([]);
-    await Promise.all(geoPoints.value.map(async (c) => {
-        let geometry = null;
-        try {
-            const r = await axios.get(`/api/communes/${encodeURIComponent(c.code)}/contour`, { timeout: 10000 });
-            geometry = r.data?.contour ?? null;
-        } catch (e) {
-            // Indisponible : la pastille seule reste affichée.
-        }
-        if (!geometry) return;
+    let contours = {};
+    try {
+        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, { timeout: 15000 });
+        contours = r.data?.contours ?? {};
+    } catch (e) {
+        // Indisponible : les pastilles seules restent affichées.
+        return bounds;
+    }
+    for (const c of geoPoints.value) {
+        const geometry = contours[c.code] ?? null;
+        if (!geometry) continue;
         const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry }, {
             anomalie: c.anomalie,
             style: {
@@ -167,7 +170,7 @@ async function addContours() {
         }).addTo(map);
         contourLayers.push(layer);
         bounds.extend(layer.getBounds());
-    }));
+    }
     return bounds;
 }
 
