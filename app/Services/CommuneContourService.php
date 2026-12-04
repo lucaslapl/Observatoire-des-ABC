@@ -131,7 +131,7 @@ class CommuneContourService
      * sont stockés, pour ne pas gonfler le cache des 35 000 communes.
      *
      * @param  array<int, string>|null  $codesVoulus  null = tous les codes des projets
-     * @return array{lus: int, importes: int, ignores: int}
+     * @return array{lus: int, importes: int, ignores: int, exemple_proprietes: array<int, string>|null}
      */
     public function importerDepuisGeojson(string $file, ?array $codesVoulus = null): array
     {
@@ -145,15 +145,22 @@ class CommuneContourService
                 ->where('code_geographique', '!=', '')
                 ->pluck('code_geographique')->all()
             : $codesVoulus;
-        $voulus = array_fill_keys($voulus, true);
+        // Normalisation casse : « 2a » (fichier) == « 2A » (base).
+        $voulus = array_fill_keys(array_map(
+            fn (string $c) => strtoupper($c),
+            $voulus
+        ), true);
 
         $lus = $importes = $ignores = 0;
+        $exempleProprietes = null;
         $batch = [];
         foreach ($this->geojsonFeatures($file) as $feature) {
             $lus++;
-            // Admin Express : « codgeo » ; « code » pour les exports geo.api.gouv.fr.
-            $code = $feature['properties']['codgeo'] ?? $feature['properties']['code'] ?? null;
-            if (! is_string($code) || ! isset($voulus[$code])) {
+            if ($exempleProprietes === null) {
+                $exempleProprietes = array_keys($feature['properties']);
+            }
+            $code = $this->codeDepuisProprietes($feature['properties']);
+            if ($code === null || ! isset($voulus[$code])) {
                 $ignores++;
 
                 continue;
@@ -176,7 +183,39 @@ class CommuneContourService
             $importes += count($batch);
         }
 
-        return ['lus' => $lus, 'importes' => $importes, 'ignores' => $ignores];
+        return [
+            'lus' => $lus,
+            'importes' => $importes,
+            'ignores' => $ignores,
+            // Diagnostic si aucun code ne correspond (mauvais millésime…) :
+            // clés des propriétés de la première feature lue.
+            'exemple_proprietes' => $importes === 0 && $lus > 0 ? $exempleProprietes : null,
+        ];
+    }
+
+    /**
+     * Code INSEE dans les propriétés d'une feature GeoJSON, selon le
+     * millésime Admin Express : « codgeo » (CARTO), « code » (geo.api.gouv.fr),
+     * « code_insee », « insee »… Fallback : scan insensible à la casse.
+     *
+     * @param  array<string, mixed>  $props
+     */
+    private function codeDepuisProprietes(array $props): ?string
+    {
+        foreach (['codgeo', 'code', 'code_insee', 'insee', 'codeInsee', 'code_commune'] as $cle) {
+            if (isset($props[$cle]) && is_string($props[$cle]) && preg_match('/^[0-9A-Za-z]{5}$/', $props[$cle]) === 1) {
+                return strtoupper($props[$cle]);
+            }
+        }
+        foreach ($props as $cle => $valeur) {
+            $cleMin = strtolower((string) $cle);
+            if ((str_contains($cleMin, 'codgeo') || str_contains($cleMin, 'insee'))
+                && is_string($valeur) && preg_match('/^[0-9A-Za-z]{5}$/', $valeur) === 1) {
+                return strtoupper($valeur);
+            }
+        }
+
+        return null;
     }
 
     /**

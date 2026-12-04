@@ -23,6 +23,10 @@ class ContourImportCommand extends Command
         $this->line("Import des contours depuis {$file}…");
         $r = $service->importerDepuisGeojson($file);
         $this->line("{$r['lus']} features lues, {$r['importes']} contours importés (codes des projets), {$r['ignores']} ignorées");
+        if ($r['exemple_proprietes'] !== null) {
+            $this->warn('Aucun code INSEE reconnu — propriétés de la première feature : '
+                .implode(', ', $r['exemple_proprietes']));
+        }
 
         return self::SUCCESS;
     }

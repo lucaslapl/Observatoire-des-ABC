@@ -174,6 +174,11 @@ class CommuneContourServiceTest extends TestCase
             'code_geographique' => '21231',
             'libelle_geographique' => 'Dijon',
         ]);
+        Commune::create([
+            'projet_id' => 'abc-import',
+            'code_geographique' => '54395',
+            'libelle_geographique' => 'Nancy',
+        ]);
 
         $geojson = json_encode([
             'type' => 'FeatureCollection',
@@ -188,6 +193,12 @@ class CommuneContourServiceTest extends TestCase
                     'properties' => ['codgeo' => '99999', 'nom' => 'Commune hors projet'],
                     'geometry' => $this->geometry(),
                 ],
+                [
+                    // Autre nommage possible selon le millésime (code_insee).
+                    'type' => 'Feature',
+                    'properties' => ['code_insee' => '54395', 'nom' => 'Nancy'],
+                    'geometry' => $this->geometry(),
+                ],
             ],
         ]);
         $file = tempnam(sys_get_temp_dir(), 'com').'.geojson';
@@ -200,11 +211,37 @@ class CommuneContourServiceTest extends TestCase
             unlink($file);
         }
 
-        // Seul le code utilisé par un projet est importé.
-        $this->assertSame(2, $r['lus']);
-        $this->assertSame(1, $r['importes']);
+        // Seuls les codes utilisés par un projet sont importés ; les deux
+        // noms de propriété (codgeo, code_insee) sont reconnus.
+        $this->assertSame(3, $r['lus']);
+        $this->assertSame(2, $r['importes']);
         $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
+        $this->assertSame('Polygon', GeoCache::find('54395')->contour['type']);
         $this->assertNull(GeoCache::find('99999'));
         Http::assertNothingSent();
+    }
+
+    public function test_import_diagnostic_si_aucun_code_reconnu(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'com').'.geojson';
+        file_put_contents($file, json_encode([
+            'type' => 'FeatureCollection',
+            'features' => [
+                [
+                    'type' => 'Feature',
+                    'properties' => ['id_ign' => 'XXXXX', 'nom' => 'Sans code INSEE'],
+                    'geometry' => $this->geometry(),
+                ],
+            ],
+        ]));
+
+        try {
+            $r = app(CommuneContourService::class)->importerDepuisGeojson($file, ['21231']);
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertSame(0, $r['importes']);
+        $this->assertSame(['id_ign', 'nom'], $r['exemple_proprietes']);
     }
 }
