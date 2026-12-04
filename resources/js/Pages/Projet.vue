@@ -134,8 +134,9 @@ function onCvdToggle() {
     }
     applyPalette(cvdMode.value ? 'cvd' : DEFAULT_PALETTE_KEY);
     const st = props.projet.statut;
-    for (const m of markers) m.setStyle({ fillColor: COLOR[st] || COLOR.inconnu });
-    for (const l of contourLayers) l.setStyle({ fillColor: COLOR[st] || COLOR.inconnu });
+    const couleur = COLOR[st] || COLOR.inconnu;
+    for (const m of markers) m.setStyle({ fillColor: couleur });
+    for (const l of contourLayers) l.setStyle({ fillColor: couleur, color: l.options.anomalie ? '#b91c1c' : couleur });
 }
 
 /* Contours des communes, chargés après le rendu de la carte (lazy) :
@@ -154,11 +155,14 @@ async function addContours() {
         }
         if (!geometry) return;
         const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry }, {
+            anomalie: c.anomalie,
             style: {
-                color: c.anomalie ? '#b91c1c' : '#fff',
-                weight: c.anomalie ? 2 : 1,
+                // Liseré dans la couleur du statut (lisible sur le fond OSM
+                // clair, contrairement à un blanc) ; rouge si anomalie.
+                color: c.anomalie ? '#b91c1c' : (COLOR[st] || COLOR.inconnu),
+                weight: c.anomalie ? 2.5 : 2,
                 fillColor: COLOR[st] || COLOR.inconnu,
-                fillOpacity: 0.12,
+                fillOpacity: 0.15,
             },
         }).addTo(map);
         contourLayers.push(layer);
