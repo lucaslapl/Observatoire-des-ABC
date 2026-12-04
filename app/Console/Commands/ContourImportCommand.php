@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Services\CommuneContourService;
 use Illuminate\Console\Command;
-use RuntimeException;
 
 class ContourImportCommand extends Command
 {
