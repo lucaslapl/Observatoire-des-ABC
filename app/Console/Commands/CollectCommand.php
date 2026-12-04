@@ -26,6 +26,7 @@ class CollectCommand extends Command
         $this->line("fonds vert : {$fv['rattaches']} financement(s) rattaché(s), {$fv['en_worklist']} ligne(s) en file de vérification");
         $g = $s['geocoding'];
         $this->line("géocodage : {$g['distinct']} communes distinctes, {$g['fetched']} à récupérer, {$g['updated']} avec coordonnées");
+        $this->line("contours : {$g['contours']['en_cache']} déjà en cache, {$g['contours']['fetched']} récupérés");
         $this->line("suppression ciblée : {$s['stale_deleted']} projet(s) disparus des sources et sans travail humain");
         $this->line("homonymies : {$s['homonymes_signales']} projet(s) signalés « Doublon suspect » à fusionner dans /verify si nécessaire");
 

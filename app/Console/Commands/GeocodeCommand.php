@@ -16,6 +16,7 @@ class GeocodeCommand extends Command
     {
         $g = $geocode->enrichGeocoding();
         $this->line("géocodage : {$g['distinct']} communes distinctes, {$g['fetched']} à récupérer, {$g['updated']} avec coordonnées");
+        $this->line("contours : {$g['contours']['total']} communes, {$g['contours']['en_cache']} déjà en cache, {$g['contours']['fetched']} contours récupérés");
         $anom = $anomalies->computeAnomalies();
         $this->line("Anomalies détectées : {$anom} commune(s)");
 

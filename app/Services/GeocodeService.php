@@ -46,6 +46,13 @@ class GeocodeService
 
         $this->fetchParallel($toFetch);
 
+        // Préchauffage des contours (mini-carte des fiches) : uniquement
+        // les codes dont le contour manque partent en requête (pool de 12),
+        // le collect ne bombarde jamais l'API amont.
+        $contours = app(CommuneContourService::class)->prechauffer(
+            $rows->pluck('code_geographique')->all()
+        );
+
         $updated = 0;
         foreach ($rows as $r) {
             $g = GeoCache::find($r->code_geographique);
@@ -69,6 +76,7 @@ class GeocodeService
             'distinct' => $rows->count(),
             'fetched' => count($toFetch),
             'updated' => $updated,
+            'contours' => $contours,
         ];
     }
 

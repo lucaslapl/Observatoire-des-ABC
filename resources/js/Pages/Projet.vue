@@ -92,10 +92,10 @@ const fmtHistoriqueDate = (d) => {
     return `${dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })} à ${dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-/* Mini-carte OpenStreetmap du périmètre : une pastille par commune géocodée,
-   centrée sur le périmètre (une seule commune : centrée dessus). Les communes
-   marquées « anomalie » gardent leur contour rouge, comme sur la carte
-   principale. */
+/* Mini-carte OpenStreetmap du périmètre : le contour de chaque commune
+   géocodée (chargé à la demande, mis en cache côté serveur) sous une
+   pastille par commune. Les communes marquées « anomalie » gardent leur
+   liseré rouge, comme sur la carte principale. */
 const mapRef = ref(null);
 const cvdMode = ref(false);
 
@@ -106,6 +106,7 @@ const geoPoints = computed(() => props.projet.communes
 let map = null;
 let L = null;
 let markers = [];
+let contourLayers = [];
 
 function addMarkers() {
     const st = props.projet.statut;
@@ -133,7 +134,47 @@ function onCvdToggle() {
     }
     applyPalette(cvdMode.value ? 'cvd' : DEFAULT_PALETTE_KEY);
     const st = props.projet.statut;
-    for (const m of markers) m.setStyle({ fillColor: COLOR[st] || COLOR.inconnu });
+    const couleur = COLOR[st] || COLOR.inconnu;
+    for (const m of markers) m.setStyle({ fillColor: couleur });
+    for (const l of contourLayers) l.setStyle({ fillColor: couleur, color: l.options.anomalie ? '#b91c1c' : couleur });
+}
+
+/* Contours des communes, chargés après le rendu de la carte (lazy) :
+   UNE requête batch pour tout le périmètre, mise en cache côté serveur
+   (geo_cache, préchauffé par abc:collect / abc:geocode).
+   Retourne les bounds des contours dessinés (vide si aucun). */
+async function addContours() {
+    const st = props.projet.statut;
+    const bounds = L.latLngBounds([]);
+    let contours = {};
+    try {
+        // Timeout haut : au premier chargement d'un gros périmètre avec cache
+        // froid, le serveur fetch les contours manquants (pool de 12) et peut
+        // dépasser 15 s. La carte est déjà cadrée sur les pastilles entre-temps.
+        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, { timeout: 60000 });
+        contours = r.data?.contours ?? {};
+    } catch (e) {
+        // Indisponible : les pastilles seules restent affichées.
+        return bounds;
+    }
+    for (const c of geoPoints.value) {
+        const geometry = contours[c.code] ?? null;
+        if (!geometry) continue;
+        const layer = L.geoJSON({ type: 'Feature', properties: {}, geometry }, {
+            anomalie: c.anomalie,
+            style: {
+                // Liseré dans la couleur du statut (lisible sur le fond OSM
+                // clair, contrairement à un blanc) ; rouge si anomalie.
+                color: c.anomalie ? '#b91c1c' : (COLOR[st] || COLOR.inconnu),
+                weight: c.anomalie ? 2.5 : 2,
+                fillColor: COLOR[st] || COLOR.inconnu,
+                fillOpacity: 0.15,
+            },
+        }).addTo(map);
+        contourLayers.push(layer);
+        bounds.extend(layer.getBounds());
+    }
+    return bounds;
 }
 
 onMounted(async () => {
@@ -162,15 +203,27 @@ onMounted(async () => {
 
     addMarkers();
 
+    // Cadrage immédiat sur les pastilles (ne pas attendre les contours) :
+    // une seule commune → centrée dessus, sinon fitBounds du périmètre.
     const pts = geoPoints.value.map((c) => [c.lat, c.lon]);
     if (pts.length === 1) map.setView(pts[0], 12);
     else map.fitBounds(pts, { padding: [30, 30] });
+
+    // Les contours arrivent en lazy : on recadre alors sur l'union
+    // pastilles + contours pour englober tout le périmètre.
+    const contourBounds = await addContours();
+    if (contourBounds.isValid()) {
+        const bounds = L.latLngBounds(pts);
+        bounds.extend(contourBounds);
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+    }
 });
 
 onBeforeUnmount(() => {
     if (map) map.remove();
     map = null;
     markers = [];
+    contourLayers = [];
 });
 </script>
 
@@ -437,7 +490,7 @@ onBeforeUnmount(() => {
                                     <span v-if="projet.communes_anomalies" class="legend-item"><span class="chip chip-ano"></span>Commune écartée (incohérente)</span>
                                 </div>
                                 <p class="small text-muted mb-0 mt-2">
-                                    Pastille : commune du périmètre ({{ geoPoints.length }} géolocalisée(s) sur {{ projet.communes.length }}). Fond : OpenStreetMap.
+                                    Pastille : commune du périmètre ({{ geoPoints.length }} géolocalisée(s) sur {{ projet.communes.length }}). Contours : geo.api.gouv.fr. Fond : OpenStreetMap.
                                 </p>
                             </div>
                         </template>
