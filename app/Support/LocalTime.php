@@ -11,8 +11,8 @@ use Illuminate\Support\Carbon;
  * une chaîne sans fuseau comme l'heure locale du navigateur, et le rendu SSR
  * (Node) tourne en UTC : on émet donc les heures en fuseau de Paris, sous
  * forme naive « Y-m-d H:i:s », pour un affichage identique en SSR et côté
- * client, et correct pour le public du site (France métropolitaine et
- * outre-mer). Les dates « jour » seules restent en toDateString().
+ * client, et correct pour le public du site (l'Hexagone et les
+ * départements d'outre-mer). Les dates « jour » seules restent en toDateString().
  */
 class LocalTime
 {

@@ -90,7 +90,7 @@ const seoJsonLd = computed(() => {
             '@context': 'https://schema.org',
             '@type': 'Dataset',
             name: 'Observatoire des Atlas de la Biodiversité Communale (ABC)',
-            description: `${count} projets ABC suivis en France Métropolitaine et Outre-mer : statut, communes, porteur, périodes et sources (Registre OFB, Fonds vert, archives 2022).`,
+            description: `${count} projets ABC suivis dans l'Hexagone et les départements d'outre-mer : statut, communes, porteur, périodes et sources (Registre OFB, Fonds vert, archives 2022).`,
             url: `${base}/`,
             license: 'https://www.etalab.gouv.fr/licence-ouverte-open-licence/',
             publisher: { '@id': '#organization' },
@@ -131,7 +131,7 @@ const seoJsonLd = computed(() => {
                                 <div class="home-bignum">
                                     <span class="n d-block">{{ fmtNb(meta?.countCommunes) }}</span>
                                     <span class="l d-block mt-2">communes couvertes par une démarche ABC</span>
-                                    <span class="s d-block mt-1">environ une commune française sur sept, métropole et outre-mer compris</span>
+                                    <span class="s d-block mt-1">environ une commune française sur sept, dans l'Hexagone et les départements d'outre-mer</span>
                                 </div>
                             </div>
                         </div>
@@ -183,7 +183,7 @@ const seoJsonLd = computed(() => {
                     <div class="home-reperes-grid">
                         <div class="repere">
                             <span class="n d-block">{{ fmtNb(meta?.countProjets) }}</span>
-                            <span class="l d-block">projets ABC recensés, métropole et outre-mer</span>
+                            <span class="l d-block">projets ABC recensés dans l'Hexagone et les départements d'outre-mer</span>
                         </div>
                         <div class="repere">
                             <span class="n d-block">{{ fmtNb(statuts.actives) }}</span>
