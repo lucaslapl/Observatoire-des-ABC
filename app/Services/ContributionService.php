@@ -37,6 +37,7 @@ class ContributionService
 
     public function __construct(
         private DepartementService $departements,
+        private RegionService $regions,
         private GeocodeService $geocode,
         private ProjectIdService $ids,
         private AnomalyService $anomalies,
@@ -818,7 +819,7 @@ class ContributionService
                 'libelle_departement' => $detail !== null && $detail['departement'] !== null
                     ? $this->departements->label($detail['departement'])
                     : null,
-                'region' => $detail['region'] ?? null,
+                'region' => isset($detail['region']) ? $this->regions->normalizeToLabel($detail['region']) : null,
                 'lon' => $detail !== null ? $detail['lon'] : null,
                 'lat' => $detail !== null ? $detail['lat'] : null,
                 'population' => $detail['population'] ?? null,

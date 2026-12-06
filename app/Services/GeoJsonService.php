@@ -10,7 +10,7 @@ use App\Models\Contribution;
  */
 class GeoJsonService
 {
-    public function __construct(private StatusService $status) {}
+    public function __construct(private StatusService $status, private RegionService $regions) {}
 
     public function buildGeoJson(): array
     {
@@ -76,7 +76,7 @@ class GeoJsonService
                     'commune' => $c->libelle_geographique,
                     'code_commune' => $c->code_geographique,
                     'departement' => $c->libelle_departement,
-                    'region' => $c->region,
+                    'region' => $this->regions->normalizeToLabel($c->region),
                     'source' => $c->source,
                     'contributeur' => $c->source === 'contribution'
                         ? ($nomsContributeurs[$c->projet_id] ?? 'un contributeur anonyme')

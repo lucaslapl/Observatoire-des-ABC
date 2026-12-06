@@ -190,7 +190,7 @@ class PropositionAbcTest extends TestCase
             'code_geographique' => '34281',
             'libelle_geographique' => 'Saint-Mathieu-de-Tréviers',
             'departement' => '34',
-            'region' => '76',
+            'region' => 'Occitanie',
             'lon' => 3.85,
             'lat' => 43.75,
             'population' => 3000,
