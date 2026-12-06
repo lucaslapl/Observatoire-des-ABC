@@ -81,7 +81,9 @@ const deptBadge = computed(() => badgeDepartement(props.projet));
 
 const jsonLd = computed(() => jsonLdProjet(props.projet, site.value.url || ''));
 
-const annee = (p) => (p.annee_debut ? `${p.annee_debut}${p.annee_fin ? '–' + p.annee_fin : ''}` : '—');
+const annee = (p) => (p.annee_debut
+    ? `${p.annee_debut}${p.annee_fin ? '–' + p.annee_fin : ''}`
+    : (p.annee_fin ? `inconnue (fin ${p.annee_fin})` : 'inconnue'));
 
 /* Nombre au format français (espace fine pour les milliers, virgule décimale). */
 const fmtNb = (v, decimales = 0) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: decimales });

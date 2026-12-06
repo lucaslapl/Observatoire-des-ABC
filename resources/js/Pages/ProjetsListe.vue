@@ -106,7 +106,7 @@ const communesTitle = (item) => {
 const territoire = (item) => [item.region_label, item.departement_label].filter(Boolean).join(' · ') || '—';
 
 const annee = (item) => {
-    if (!item.annee_debut) return '—';
+    if (!item.annee_debut) return item.annee_fin ? `inconnue (fin ${item.annee_fin})` : 'inconnue';
     return item.annee_fin && item.annee_fin !== item.annee_debut ? `${item.annee_debut}–${item.annee_fin}` : String(item.annee_debut);
 };
 </script>

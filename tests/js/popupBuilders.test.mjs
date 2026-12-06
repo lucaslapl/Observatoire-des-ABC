@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    buildPopup, buildContribLink, buildMultiRow, buildMultiHeader, shortenUrl, noteHtml, titreHtml,
+    buildPopup, buildContribLink, buildMultiRow, buildMultiHeader, shortenUrl, noteHtml, titreHtml, anneeLabel,
 } from '../../resources/js/map/popupBuilders.js';
 
 const base = {
@@ -88,6 +88,22 @@ test('buildPopup : verdict verifie avec note et lien', () => {
     assert.match(html, /✓ Vérifié : En cours/);
     assert.match(html, /Vu sur le site/);
     assert.match(html, /href="https:\/\/ex.fr"/);
+});
+
+test('anneeLabel : plage, année seule, début inconnu, aucune année', () => {
+    assert.equal(anneeLabel({ annee_debut: 2020, annee_fin: 2023 }), '2020–2023');
+    assert.equal(anneeLabel({ annee_debut: 2020 }), '2020');
+    // Redon : le registre OFB porte « 1 », passé à null → « inconnue ».
+    assert.equal(anneeLabel({ annee_debut: null, annee_fin: 2023 }), 'inconnue (fin 2023)');
+    assert.equal(anneeLabel({ annee_debut: null }), 'inconnue');
+    assert.equal(anneeLabel({}), 'inconnue');
+});
+
+test('buildPopup : année de début inconnue affichée « inconnue » et non « — »', () => {
+    const html = buildPopup({ ...base, annee_debut: null, annee_fin: 2023 }, false);
+    assert.match(html, /Année : inconnue \(fin 2023\)/);
+    assert.match(buildPopup({ ...base, annee_debut: null }, false), /Année : inconnue<br>/);
+    assert.match(buildPopup({ ...base, annee_debut: 2020, annee_fin: 2023 }, false), /Année : 2020–2023<br>/);
 });
 
 test('buildPopup : alertes pour projets potentiellement termines / archives', () => {

@@ -54,6 +54,12 @@ export function titreHtml(p) {
         : nom;
 }
 
+/** Libellé de la plage d'années : « 2020–2023 », « 2020 », « inconnue (fin 2023) » ou « inconnue » quand l'année de début est inconnue. */
+export function anneeLabel(p) {
+    if (p.annee_debut) return p.annee_fin ? `${p.annee_debut}–${p.annee_fin}` : String(p.annee_debut);
+    return p.annee_fin ? `inconnue (fin ${p.annee_fin})` : 'inconnue';
+}
+
 /** Popup d'un point (une commune d'un projet). */
 export function buildPopup(p, isAdmin) {
     const src = p.source || '';
@@ -73,7 +79,7 @@ export function buildPopup(p, isAdmin) {
         : '';
     const info = [
         `<b>${titreHtml(p)}</b><br>${p.commune}${p.departement ? ' (' + p.departement + ')' : ''}<br>`,
-        `Structure : ${p.structure_porteuse || '—'}<br>Année : ${p.annee_debut ? (p.annee_fin ? p.annee_debut + '–' + p.annee_fin : p.annee_debut) : '—'}<br>`,
+        `Structure : ${p.structure_porteuse || '—'}<br>Année : ${anneeLabel(p)}<br>`,
         `<b>${p.categorie}</b>`,
         !confirme && p.potentiellement_termine ? `<br><b style="color:#8d6e63"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Potentiellement terminé</b><br><small>Début ${p.annee_debut}, durée d'un ABC ≈ 3 ans</small>` : '',
         !confirme && p.potentiellement_en_cours ? `<br><b style="color:#b45309"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Potentiellement en cours</b><br><small>Début annoncé ${p.annee_debut}, toujours « va débuter »</small>` : '',
