@@ -71,7 +71,7 @@ export function buildPopup(p, isAdmin) {
         ? `proposé par ${esc(p.contributeur)}`
         : srcFr;
     const v = VERDICT[p.verif_etat];
-    const confirme = v && ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir', 'confirme_date'].includes(p.verif_etat);
+    const confirme = v && ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir', 'confirme_date', 'statut_inconnu'].includes(p.verif_etat);
     const verifNote = v
         ? `<br><b style="color:${v.color}">${v.label}</b>` +
         (p.verif_note ? `<br><small>${noteHtml(p.verif_note)}</small>` : '') +

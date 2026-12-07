@@ -60,6 +60,7 @@ class StatusServiceTest extends TestCase
         $this->assertSame('termine', $this->service->statutDepuisVerification('confirme_termine'));
         $this->assertSame('en_cours', $this->service->statutDepuisVerification('confirme_en_cours'));
         $this->assertSame('a_venir', $this->service->statutDepuisVerification('toujours_a_venir'));
+        $this->assertSame('inconnu', $this->service->statutDepuisVerification('statut_inconnu'));
         $this->assertNull($this->service->statutDepuisVerification('a_verifier'));
         $this->assertNull($this->service->statutDepuisVerification('introuvable'));
         $this->assertNull($this->service->statutDepuisVerification(null));
@@ -70,6 +71,7 @@ class StatusServiceTest extends TestCase
         $this->assertSame('confirme_termine', $this->service->verificationEtatPourStatut('termine'));
         $this->assertSame('confirme_en_cours', $this->service->verificationEtatPourStatut('en_cours'));
         $this->assertSame('toujours_a_venir', $this->service->verificationEtatPourStatut('va_debuter'));
+        $this->assertSame('statut_inconnu', $this->service->verificationEtatPourStatut('inconnu'));
         $this->assertNull($this->service->verificationEtatPourStatut('autre'));
     }
 }

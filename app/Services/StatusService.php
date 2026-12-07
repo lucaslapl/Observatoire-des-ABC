@@ -40,6 +40,7 @@ class StatusService
         'confirme_termine' => 'termine',
         'confirme_en_cours' => 'en_cours',
         'toujours_a_venir' => 'a_venir',
+        'statut_inconnu' => 'inconnu',
     ];
 
     public function avancementToStatut(?string $raw): string
@@ -116,6 +117,7 @@ class StatusService
             'termine' => 'confirme_termine',
             'en_cours' => 'confirme_en_cours',
             'va_debuter' => 'toujours_a_venir',
+            'inconnu' => 'statut_inconnu',
             default => null,
         };
     }

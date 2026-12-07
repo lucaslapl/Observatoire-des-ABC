@@ -29,7 +29,7 @@ class VerificationController extends Controller
             'lien' => ['nullable', 'string'],
             'annee_debut' => ['nullable', 'integer'],
             'annee_fin' => ['nullable', 'integer'],
-            'statut_suggere' => ['nullable', Rule::in(['termine', 'en_cours', 'va_debuter'])],
+            'statut_suggere' => ['nullable', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
         ]);
 
         // Correction de date avec statut constaté : le verdict devient celui

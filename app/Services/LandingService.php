@@ -594,6 +594,7 @@ class LandingService
             'confirme_en_cours' => '✓ Vérifié : En cours',
             'toujours_a_venir' => '✓ Vérifié : Va débuter',
             'confirme_date' => '✓ Vérifié : Date confirmée',
+            'statut_inconnu' => '✓ Vérifié : statut inconnu',
             'introuvable' => '⚠ Vérifié : introuvable',
             'douteux' => '⚠ Vérifié : incertain',
         ][$etat] ?? 'À vérifier';

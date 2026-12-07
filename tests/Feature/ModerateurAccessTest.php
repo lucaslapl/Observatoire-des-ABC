@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
+use App\Models\Verification;
 use App\Services\ContributionService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -204,6 +205,44 @@ class ModerateurAccessTest extends TestCase
             'etat' => 'confirme_termine',
             'lien' => 'https://example.org/abc-modo',
         ]);
+    }
+
+    public function test_verdict_statut_inconnu_direct_et_avec_dates(): void
+    {
+        // Verdict direct « statut_inconnu ».
+        $this->actingAs($this->moderateur)
+            ->postJson('/api/verifications', [
+                'projet_id' => $this->projetId,
+                'etat' => 'statut_inconnu',
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'etat' => 'statut_inconnu']);
+
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'statut_inconnu',
+        ]);
+
+        // Correction de dates (début seul) avec statut constaté « inconnu » :
+        // le verdict devient « statut_inconnu », la date est enregistrée.
+        $this->actingAs($this->moderateur)
+            ->postJson('/api/verifications', [
+                'projet_id' => $this->projetId,
+                'etat' => 'confirme_date',
+                'annee_debut' => 2026,
+                'statut_suggere' => 'inconnu',
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'etat' => 'statut_inconnu']);
+
+        $this->assertDatabaseHas('projets', [
+            'id' => $this->projetId,
+            'annee_debut' => 2026,
+            'annee_fin' => null,
+        ]);
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertSame('statut_inconnu', $verification->etat);
+        $this->assertStringContainsString('Dates confirmées : 2026', (string) $verification->note);
     }
 
     public function test_un_verdict_direct_est_journalise_avec_son_auteur(): void

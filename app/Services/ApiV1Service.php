@@ -323,6 +323,7 @@ class ApiV1Service
             ." WHEN 'confirme_termine' THEN 'termine'"
             ." WHEN 'confirme_en_cours' THEN 'en_cours'"
             ." WHEN 'toujours_a_venir' THEN 'a_venir'"
+            ." WHEN 'statut_inconnu' THEN 'inconnu'"
             .' ELSE projets.statut END';
 
         return Projet::query()

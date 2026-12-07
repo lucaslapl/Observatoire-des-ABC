@@ -14,7 +14,7 @@ export function parsePayload(p) {
 
 export function payloadLines(payload) {
     const p = payload || {};
-    const labels = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter' };
+    const labels = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter', inconnu: 'Statut inconnu' };
     const lines = [];
     if (p.structure_porteuse) lines.push({ label: 'Structure porteuse', value: p.structure_porteuse });
     if (p.statut_suggere) lines.push({ label: 'Statut suggéré', value: labels[p.statut_suggere] || p.statut_suggere });

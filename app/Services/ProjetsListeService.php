@@ -34,6 +34,7 @@ class ProjetsListeService
         ." WHEN 'confirme_termine' THEN 'termine'"
         ." WHEN 'confirme_en_cours' THEN 'en_cours'"
         ." WHEN 'toujours_a_venir' THEN 'a_venir'"
+        ." WHEN 'statut_inconnu' THEN 'inconnu'"
         .' END, projets.statut)';
 
     /* Agrégats du périmètre (communes « anomalie » écartées ; les communes
@@ -477,7 +478,7 @@ class ProjetsListeService
                 ->map(fn ($c) => ['code' => $c->code_geographique, 'libelle' => $c->libelle_geographique])
                 ->values()
                 ->all();
-            $statutVerifie = in_array($r->verif_etat, ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir'], true);
+            $statutVerifie = in_array($r->verif_etat, ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir', 'statut_inconnu'], true);
 
             $items[] = [
                 'id' => $r->id,

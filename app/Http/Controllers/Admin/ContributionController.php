@@ -58,7 +58,7 @@ class ContributionController extends Controller
         }
 
         $validated = $request->validate([
-            'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter'])],
+            'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'note' => ['sometimes', 'string', 'max:2000'],

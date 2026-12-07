@@ -36,7 +36,7 @@ class ContributionController extends Controller
             // dépassent largement 120 caractères.
             'projet_id' => ['required', 'string', 'max:1000'],
             'type' => ['required', Rule::in(ContributionService::CONTRIBUTION_TYPES)],
-            'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter'])],
+            'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'note' => ['sometimes', 'string', 'max:2000'],
@@ -81,9 +81,12 @@ class ContributionController extends Controller
 
         // Source obligatoire pour les corrections factuelles (dates, statut) :
         // publiées immédiatement, elles doivent être vérifiables par la
-        // modération comme par n'importe quel visiteur.
+        // modération comme par n'importe quel visiteur. Pas pour un « statut
+        // inconnu » : on affirme justement ne pas avoir pu déterminer le
+        // statut, aucune source ne le confirmerait.
         if (in_array($validated['type'], ['statut', 'date_debut'], true)
             && empty($validated['source'])
+            && ($validated['statut_suggere'] ?? null) !== 'inconnu'
         ) {
             throw ValidationException::withMessages([
                 'source' => ['Une source est obligatoire pour ce type de correction : '.

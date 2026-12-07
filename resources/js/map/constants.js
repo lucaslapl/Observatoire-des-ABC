@@ -54,6 +54,7 @@ export const VERDICT = {
     confirme_en_cours: { label: '✓ Vérifié : En cours', color: '#2d6a4f' },
     toujours_a_venir: { label: '✓ Vérifié : Va débuter', color: '#b45309' },
     confirme_date: { label: '✓ Vérifié : Date confirmée', color: '#0d9488' },
+    statut_inconnu: { label: '✓ Vérifié : statut inconnu', color: '#a8a29e' },
     introuvable: { label: '⚠ Vérifié : introuvable', color: '#7f1d1d' },
     douteux: { label: '⚠ Vérifié : incertain', color: '#7f1d1d' },
 };

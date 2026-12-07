@@ -30,8 +30,8 @@ const SUGG_TYPES = {
     autre: 'Autre information',
 };
 const SUGG_HELP = {
-    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir…), avec la source qui le confirme.",
-    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin et le statut constaté sont optionnels, la source est obligatoire. Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »).",
+    statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir), ou « Statut inconnu » si vous n'avez pas pu déterminer où en est l'ABC. La source est obligatoire sauf pour « Statut inconnu ». Une note publique facultative peut préciser la raison du choix.",
+    date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin et le statut constaté sont optionnels. La source est obligatoire, sauf si le statut constaté est « Statut inconnu ». Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »). Une note publique facultative peut préciser la correction.",
     note: 'Proposez la note qui devrait remplacer celle affichée.',
     lien: "Indiquez l'URL de la page officielle du projet (actuelle ou plus récente).",
     commune_ajout: "Une commune manque au périmètre de cet ABC (souvent le cas d'un ABC proposé par un contributeur) : recherchez-la par nom, elle sera ajoutée immédiatement. Une commune déjà rattachée est ignorée, une commune trop éloignée du périmètre est refusée (anomalie).",
@@ -39,7 +39,7 @@ const SUGG_HELP = {
     signalement_inexistant: "Cet ABC est un doublon, une invention ou une ligne erronée d'un fichier officiel : la fiche disparaît immédiatement de l'Observatoire (exclue du prochain collect si elle vient d'une source officielle). La modération contrôlera a posteriori : justifiez précisément.",
     autre: 'Décrivez la correction à apporter (nom, structure porteuse, communes…).',
 };
-const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir' };
+const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir', inconnu: 'Statut inconnu' };
 
 const s = reactive({
     type: SUGG_TYPES[props.typeInitial] ? props.typeInitial : 'statut',
@@ -200,13 +200,19 @@ const envoyer = async () => {
     }
     const body = { projet_id: props.projet.id, type: s.type, accepte_licence: true };
     if (s.commentaire) body.commentaire = s.commentaire;
+    // La source n'est obligatoire que pour un statut déterminé : avec
+    // « Statut inconnu », on affirme justement ne pas avoir pu conclure.
+    const sourceRequise = s.type === 'statut'
+        ? s.statut !== 'inconnu'
+        : s.type === 'date_debut' && s.statut_date !== 'inconnu';
     if (s.type === 'statut') {
-        if (!s.source.trim()) {
+        if (sourceRequise && !s.source.trim()) {
             s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ce statut.';
             return;
         }
         body.statut_suggere = s.statut;
-        body.source = s.source;
+        if (s.source.trim()) body.source = s.source;
+        if (s.note.trim()) body.note = s.note;
     }
     if (s.type === 'date_debut') {
         const an = Number(s.annee_debut);
@@ -214,15 +220,16 @@ const envoyer = async () => {
             s.message = "Veuillez renseigner au moins l'année de début.";
             return;
         }
-        if (!s.source.trim()) {
+        if (sourceRequise && !s.source.trim()) {
             s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ces dates.';
             return;
         }
         body.annee_debut_suggeree = an;
         const fin = Number(s.annee_fin);
         if (fin) body.annee_fin_suggeree = fin;
-        body.source = s.source;
+        if (s.source.trim()) body.source = s.source;
         if (s.statut_date) body.statut_suggere = s.statut_date;
+        if (s.note.trim()) body.note = s.note;
     }
     if (s.type === 'note') body.note = s.note;
     if (s.type === 'lien') body.lien = s.lien;
@@ -263,6 +270,7 @@ const envoyer = async () => {
         s.commentaire = '';
         s.communes = [];
         s.texte = '';
+        s.note = '';
         s.message = messageApplication(s.type, resp.data);
         emit('appliquee', { type: s.type, message: s.message, data: resp.data });
         fermerApresPublication();
@@ -329,7 +337,10 @@ const envoyer = async () => {
                 <select class="form-select" v-model="s.statut">
                     <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
                 </select>
-                <label class="form-label small mb-1 mt-2">Source <span class="text-danger">*</span></label>
+                <label class="form-label small mb-1 mt-2">
+                    Source <span v-if="s.statut !== 'inconnu'" class="text-danger">*</span>
+                    <span v-if="s.statut === 'inconnu'" class="text-muted">(facultative : « Statut inconnu »)</span>
+                </label>
                 <input type="text" class="form-control" placeholder="Page ou document qui confirme ce statut (https://…)" v-model="s.source" />
             </div>
             <template v-if="s.type === 'date_debut'">
@@ -344,7 +355,10 @@ const envoyer = async () => {
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small mb-1">Source <span class="text-danger">*</span> <span class="text-muted">(page confirmant les dates)</span></label>
+                    <label class="form-label small mb-1">
+                        Source <span v-if="s.statut_date !== 'inconnu'" class="text-danger">*</span>
+                        <span class="text-muted">(page confirmant les dates<span v-if="s.statut_date === 'inconnu'"> — facultative si « Statut inconnu »</span>)</span>
+                    </label>
                     <input type="text" class="form-control" placeholder="https://…" v-model="s.source" />
                 </div>
                 <div class="mb-3">
@@ -358,6 +372,10 @@ const envoyer = async () => {
             <div v-if="s.type === 'note'" class="mb-3">
                 <label class="form-label small mb-1">Note proposée</label>
                 <textarea class="form-control" rows="3" placeholder="Texte qui devrait remplacer la note actuelle" v-model="s.note"></textarea>
+            </div>
+            <div v-if="s.type === 'statut' || s.type === 'date_debut'" class="mb-3">
+                <label class="form-label small mb-1">Note publique <span class="text-muted">(optionnelle — ex. raison du statut choisi)</span></label>
+                <textarea class="form-control" rows="2" placeholder="Précision affichée sur la fiche (ex. « statut inconnu : aucune trace du projet trouvée »)" v-model="s.note"></textarea>
             </div>
             <div v-if="s.type === 'lien'" class="mb-3">
                 <label class="form-label small mb-1">URL du projet</label>

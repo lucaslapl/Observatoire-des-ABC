@@ -33,6 +33,7 @@ const ETATS = {
     confirme_en_cours: { label: 'Confirmé en cours', cls: 'confirme_en_cours' },
     toujours_a_venir: { label: 'Toujours à venir', cls: 'toujours_a_venir' },
     confirme_date: { label: '✓ Date(s) vérifiée(s)', cls: 'confirme_termine' },
+    statut_inconnu: { label: 'Statut inconnu', cls: 'statut_inconnu' },
     introuvable: { label: 'Introuvable', cls: 'introuvable' },
     douteux: { label: 'Incertain', cls: 'douteux' },
 };
@@ -42,6 +43,7 @@ const ETAT_HELP = {
     confirme_en_cours: "L'ABC est en cours de réalisation.",
     toujours_a_venir: "Le projet n'a pas encore débuté, malgré une date annoncée antérieure.",
     confirme_date: "Corrige ou confirme les années du projet. L'année de début seule suffit si c'est tout ce que vous avez pu vérifier ; l'année de fin est optionnelle. Par défaut le statut reste celui calculé automatiquement : s'il est erroné, sélectionnez le statut constaté.",
+    statut_inconnu: "Le statut du projet ne peut pas être déterminé malgré les recherches : la fiche et la carte affichent « Statut inconnu ».",
     introuvable: "Aucune trace du projet malgré les recherches (page disparue, bénéficiaire injoignable…).",
     douteux: "Sources contradictoires ou trop anciennes : le projet est signalé comme incertain.",
 };
@@ -54,10 +56,10 @@ const MOTIF_CLS = {
     'anomalie': 'anomalie',
 };
 
-const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir' };
+const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir', inconnu: 'Statut inconnu' };
 // Statut constaté choisi avec un verdict « confirme_date » → verdict de statut
 // enregistré (même mapping que le backend, cf. StatusService).
-const ETAT_POUR_STATUT = { termine: 'confirme_termine', en_cours: 'confirme_en_cours', va_debuter: 'toujours_a_venir' };
+const ETAT_POUR_STATUT = { termine: 'confirme_termine', en_cours: 'confirme_en_cours', va_debuter: 'toujours_a_venir', inconnu: 'statut_inconnu' };
 
 const sMotif = ref('');
 const sEtat = ref('a_verifier');
@@ -303,7 +305,7 @@ const allerPage = (n) => {
 
 const faits = computed(() => {
     const c = props.compteurs;
-    return (c.confirme_termine || 0) + (c.confirme_en_cours || 0) + (c.toujours_a_venir || 0) + (c.confirme_date || 0) + (c.introuvable || 0) + (c.douteux || 0);
+    return (c.confirme_termine || 0) + (c.confirme_en_cours || 0) + (c.toujours_a_venir || 0) + (c.confirme_date || 0) + (c.statut_inconnu || 0) + (c.introuvable || 0) + (c.douteux || 0);
 });
 
 const rowClass = (p) => ({ 'table-success': p.etat === 'confirme_termine', 'table-danger': p.etat === 'douteux' });
@@ -401,6 +403,7 @@ const save = async (p, f) => {
                         <option value="confirme_en_cours">Confirmé en cours</option>
                         <option value="toujours_a_venir">Toujours à venir</option>
                         <option value="confirme_date">Date vérifiée</option>
+                        <option value="statut_inconnu">Statut inconnu</option>
                         <option value="introuvable">Introuvable</option>
                         <option value="douteux">Incertain</option>
                     </select>
@@ -416,6 +419,7 @@ const save = async (p, f) => {
                     <span v-if="compteurs.confirme_en_cours" class="badge badge-st-en_cours">{{ compteurs.confirme_en_cours }} en cours</span>
                     <span v-if="compteurs.toujours_a_venir" class="badge badge-st-a_venir">{{ compteurs.toujours_a_venir }} à venir</span>
                     <span v-if="compteurs.confirme_date" class="badge text-bg-info">{{ compteurs.confirme_date }} dates vérifiées</span>
+                    <span v-if="compteurs.statut_inconnu" class="badge badge-st-inconnu">{{ compteurs.statut_inconnu }} statut inconnu</span>
                     <span v-if="compteurs.introuvable" class="badge text-bg-secondary">{{ compteurs.introuvable }} introuvables</span>
                     <span v-if="compteurs.douteux" class="badge text-bg-danger">{{ compteurs.douteux }} incertains</span>
                 </div>
@@ -807,6 +811,7 @@ const save = async (p, f) => {
 .badge-cell.archives { background: #fde8e8; color: #7f1d1d; }
 .badge-cell.anomalie { background: #fde8e8; color: #b91c1c; }
 .badge-cell.confirme_termine { background: #e9f2ec; color: #2d6a4f; }
+.badge-cell.statut_inconnu { background: #ececea; color: #57534e; }
 .badge-cell.confirme_en_cours { background: #e9f2ec; color: #2d6a4f; }
 .badge-cell.toujours_a_venir { background: #fff3e0; color: #b45309; }
 .badge-cell.introuvable { background: #e2e8f0; color: #475569; }

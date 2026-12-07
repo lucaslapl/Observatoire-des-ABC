@@ -49,6 +49,7 @@ class ContributionService
             'termine' => 'confirme_termine',
             'en_cours' => 'confirme_en_cours',
             'va_debuter' => 'toujours_a_venir',
+            'inconnu' => 'statut_inconnu',
             default => null,
         };
     }
@@ -83,6 +84,12 @@ class ContributionService
             if (! empty($payload['source'])) {
                 $note = $note ? "{$note} — Source : {$payload['source']}" : "Source : {$payload['source']}";
             }
+        }
+
+        // Note publique facultative jointe à la correction (ex. raison d'un
+        // « statut inconnu ») : ajoutée en fin de note, comme le texte « autre ».
+        if (in_array($type, ['statut', 'date_debut'], true) && ! empty($payload['note'])) {
+            $note = $note ? "{$note}\n— {$payload['note']}" : $payload['note'];
         }
 
         if ($type === 'note' && ! empty($payload['note'])) {
@@ -228,9 +235,16 @@ class ContributionService
 
         // Type « autre » : l'ancien texte avait été ajouté à la note en fin
         // de ligne — on le retire pour que le nouveau texte le remplace.
+        // Idem pour la note publique facultative des types « statut » et
+        // « date_debut » (ajoutée avec ou sans préfixe « — »).
         $base = $avant;
         if ($c->type === 'autre' && trim((string) ($ancienPayload['texte'] ?? '')) !== '') {
             $base['note'] = $this->retirerLigneTexte($base['note'], (string) $ancienPayload['texte']);
+        }
+        if (in_array($c->type, ['statut', 'date_debut'], true) && trim((string) ($ancienPayload['note'] ?? '')) !== '') {
+            $ancienneNote = (string) $ancienPayload['note'];
+            $base['note'] = $this->retirerLigneTexte($base['note'], $ancienneNote);
+            $base['note'] = $this->retirerLigneTexte($base['note'], '— '.$ancienneNote);
         }
 
         $cible = $this->verificationTarget($c->type, $payload, $base);

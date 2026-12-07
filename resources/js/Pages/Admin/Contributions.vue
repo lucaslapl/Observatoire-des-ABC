@@ -18,7 +18,7 @@ const props = defineProps({
 
 const ETAT_LABEL = { validee: 'publiée', retiree: 'retirée', refusee: 'refusée', annulee: 'annulée', en_attente: 'en attente' };
 const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
-const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter' };
+const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter', inconnu: 'Statut inconnu' };
 // Types éditables depuis le panneau (même liste que ContributionService::TYPES_MODIFIABLES).
 const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre'];
 
@@ -102,14 +102,19 @@ const envoyerEdition = async () => {
     if (!c) return;
 
     const body = {};
+    // Source obligatoire sauf si le statut constaté est « inconnu » : on
+    // affirme justement ne pas avoir pu déterminer le statut.
+    const sourceRequise = (c.type === 'statut' && champs.statut_suggere !== 'inconnu')
+        || (c.type === 'date_debut' && champs.statut_date !== 'inconnu');
     if (c.type === 'statut') {
         body.statut_suggere = champs.statut_suggere;
         body.source = champs.source;
-        if (!champs.source.trim()) {
+        if (sourceRequise && !champs.source.trim()) {
             edition.ok = false;
             edition.message = 'Une source est obligatoire pour une correction de statut.';
             return;
         }
+        if (champs.note.trim()) body.note = champs.note;
     }
     if (c.type === 'date_debut') {
         if (!champs.annee_debut) {
@@ -121,11 +126,12 @@ const envoyerEdition = async () => {
         if (champs.annee_fin) body.annee_fin_suggeree = Number(champs.annee_fin);
         if (champs.statut_date) body.statut_suggere = champs.statut_date;
         body.source = champs.source;
-        if (!champs.source.trim()) {
+        if (sourceRequise && !champs.source.trim()) {
             edition.ok = false;
             edition.message = 'Une source est obligatoire pour une correction de dates.';
             return;
         }
+        if (champs.note.trim()) body.note = champs.note;
     }
     if (c.type === 'note') {
         if (!champs.note.trim()) {
@@ -264,12 +270,20 @@ const envoyerEdition = async () => {
                             </div>
                         </template>
                         <div v-if="['statut', 'date_debut'].includes(c.type)" class="col-md-6">
-                            <label class="form-label small mb-1">Source <span class="text-danger">*</span></label>
+                            <label class="form-label small mb-1">
+                                Source
+                                <span v-if="(c.type === 'statut' && champs.statut_suggere !== 'inconnu') || (c.type === 'date_debut' && champs.statut_date !== 'inconnu')" class="text-danger">*</span>
+                                <span v-else class="text-muted">(facultative : « Statut inconnu »)</span>
+                            </label>
                             <input type="text" class="form-control form-control-sm" placeholder="https://…" v-model="champs.source" />
                         </div>
                         <div v-if="c.type === 'note'" class="col-12">
                             <label class="form-label small mb-1">Note <span class="text-danger">*</span></label>
                             <textarea class="form-control form-control-sm" rows="3" v-model="champs.note"></textarea>
+                        </div>
+                        <div v-if="c.type === 'statut' || c.type === 'date_debut'" class="col-12">
+                            <label class="form-label small mb-1">Note publique <span class="text-muted">(optionnelle)</span></label>
+                            <textarea class="form-control form-control-sm" rows="2" placeholder="Précision affichée sur la fiche (ex. raison d'un « statut inconnu »)" v-model="champs.note"></textarea>
                         </div>
                         <div v-if="c.type === 'lien'" class="col-12">
                             <label class="form-label small mb-1">Lien <span class="text-danger">*</span></label>

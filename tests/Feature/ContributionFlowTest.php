@@ -133,6 +133,117 @@ class ContributionFlowTest extends TestCase
         $this->assertStringContainsString('https://exemple.fr/article-2', (string) $verification->note);
     }
 
+    public function test_statut_inconnu_contribution_sets_verdict_statut_inconnu(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        // Le contributeur n'a pas pu déterminer où en est l'ABC.
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'inconnu',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
+
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'statut_inconnu',
+        ]);
+    }
+
+    public function test_date_sans_fin_avec_statut_inconnu(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        // Dates connues (début seul, pas de fin) + statut non déterminé :
+        // le verdict enregistré est « statut_inconnu », la ligne « Dates
+        // confirmées » est posée et l'année de fin effacée.
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'date_debut',
+            'annee_debut_suggeree' => 2026,
+            'statut_suggere' => 'inconnu',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
+
+        $this->assertDatabaseHas('projets', [
+            'id' => $this->projetId,
+            'annee_debut' => 2026,
+            'annee_fin' => null,
+        ]);
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertSame('statut_inconnu', $verification->etat);
+        $this->assertStringContainsString('Dates confirmées : 2026', (string) $verification->note);
+    }
+
+    public function test_statut_contribution_avec_note_publique(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        // La note publique jointe à la correction (ex. raison d'un
+        // « statut inconnu ») est ajoutée à la note de vérification affichée
+        // sur la fiche.
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'inconnu',
+            'note' => 'Aucune trace du projet trouvée malgré les recherches.',
+        ])->assertCreated();
+
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertSame('statut_inconnu', $verification->etat);
+        $this->assertStringContainsString('Aucune trace du projet trouvée malgré les recherches.', (string) $verification->note);
+    }
+
+    public function test_date_contribution_avec_note_publique(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'date_debut',
+            'annee_debut_suggeree' => 2026,
+            'statut_suggere' => 'inconnu',
+            'note' => 'Début constaté sur le site de la commune, fin inconnue.',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated();
+
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertSame('statut_inconnu', $verification->etat);
+        $this->assertStringContainsString('Dates confirmées : 2026', (string) $verification->note);
+        $this->assertStringContainsString('— Début constaté sur le site de la commune, fin inconnue.', (string) $verification->note);
+    }
+
+    public function test_modification_contribution_remplace_la_note_publique(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'inconnu',
+            'note' => 'Première explication.',
+        ])->assertCreated();
+
+        $contribution = Contribution::where('projet_id', $this->projetId)->first();
+
+        // L'admin corrige la note publique : l'ancienne ligne est remplacée,
+        // pas empilée.
+        $this->actingAs($admin)->postJson("/api/admin/contributions/{$contribution->id}/modifier", [
+            'statut_suggere' => 'inconnu',
+            'note' => 'Explication corrigée.',
+        ])->assertOk();
+
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertStringContainsString('Explication corrigée.', (string) $verification->note);
+        $this->assertStringNotContainsString('Première explication', (string) $verification->note);
+    }
+
     public function test_contributeur_contribution_is_published_immediately(): void
     {
         $this->postContribution([
@@ -162,6 +273,39 @@ class ContributionFlowTest extends TestCase
         ])->assertStatus(422);
 
         $this->assertDatabaseCount('contributions', 0);
+    }
+
+    public function test_statut_inconnu_contribution_sans_source_est_acceptee(): void
+    {
+        // « Statut inconnu » : on affirme ne pas avoir pu déterminer le
+        // statut, aucune source n'est exigée (ni pour le statut seul, ni
+        // pour une correction de dates avec statut inconnu).
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'inconnu',
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
+
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'statut_inconnu',
+        ]);
+
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'date_debut',
+            'annee_debut_suggeree' => 2026,
+            'statut_suggere' => 'inconnu',
+        ])->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
+
+        $this->assertDatabaseHas('projets', [
+            'id' => $this->projetId,
+            'annee_debut' => 2026,
+        ]);
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'statut_inconnu',
+        ]);
     }
 
     public function test_date_contribution_requires_source(): void

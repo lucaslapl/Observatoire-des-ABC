@@ -34,6 +34,12 @@ test('payloadLines : statut, dates, source, note, lien, texte', () => {
     ]);
 });
 
+test('payloadLines : statut inconnu libelle', () => {
+    assert.deepEqual(payloadLines({ statut_suggere: 'inconnu' }), [
+        { label: 'Statut suggéré', value: 'Statut inconnu' },
+    ]);
+});
+
 test('payloadLines : dates sans annee de fin', () => {
     assert.deepEqual(payloadLines({ annee_debut_suggeree: 2022 }), [
         { label: 'Dates suggérées', value: '2022' },
