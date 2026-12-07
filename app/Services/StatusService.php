@@ -31,6 +31,17 @@ class StatusService
         'inconnu' => 3,
     ];
 
+    /**
+     * Verdict de vérification manuelle → statut affiché (carte, fiches et
+     * agrégats). Les verdicts non concluants (introuvable, douteux,
+     * à vérifier) ne changent rien.
+     */
+    public const VERIFICATION_STATUT = [
+        'confirme_termine' => 'termine',
+        'confirme_en_cours' => 'en_cours',
+        'toujours_a_venir' => 'a_venir',
+    ];
+
     public function avancementToStatut(?string $raw): string
     {
         if (! $raw) {
@@ -90,16 +101,10 @@ class StatusService
 
     /**
      * Verdict de vérification manuelle → statut affiché sur la carte.
-     * Les verdicts non concluants (introuvable, douteux, à vérifier) ne changent rien.
      */
     public function statutDepuisVerification(?string $etat): ?string
     {
-        return match ($etat) {
-            'confirme_termine' => 'termine',
-            'confirme_en_cours' => 'en_cours',
-            'toujours_a_venir' => 'a_venir',
-            default => null,
-        };
+        return $etat === null ? null : (self::VERIFICATION_STATUT[$etat] ?? null);
     }
 
     /**

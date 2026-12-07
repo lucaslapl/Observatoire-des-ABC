@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  * @property string|null $departement
  * @property string|null $region
  * @property string|null $verif_etat alias du join verifications (ApiV1Service)
+ * @property string|null $statut_affichage alias du statut affiché (StatsService)
  * @property string|null $nom_corrige surcharge d'affichage posée par un admin
  * @property string $nom_affiche nom_corrige ?? nom (accessor)
  */

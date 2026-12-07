@@ -74,6 +74,37 @@ class GeoJsonParityTest extends TestCase
         $this->assertTrue($feature['properties']['verifie']);
     }
 
+    public function test_meta_stats_comptent_le_statut_verifie(): void
+    {
+        // Un verdict de vérification doit se répercuter sur les compteurs
+        // agrégés (/api/meta, bandeau d'accueil), comme sur la carte.
+        Projet::create([
+            'id' => 'abc-meta-verif',
+            'nom' => 'ABC Meta Vérifié',
+            'statut' => 'a_venir',
+            'source' => 'datagouv',
+        ]);
+        Verification::create(['projet_id' => 'abc-meta-verif', 'etat' => 'confirme_termine']);
+        Projet::create([
+            'id' => 'abc-meta-brut',
+            'nom' => 'ABC Meta Brut',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+
+        $response = $this->getJson('/api/meta');
+        $response->assertOk();
+        $response->assertJsonPath('countProjets', 2);
+        $stats = collect($response->json('stats'))->keyBy('statut');
+        $this->assertSame(1, $stats['termine']['n']);
+        $this->assertSame(1, $stats['en_cours']['n']);
+        $this->assertArrayNotHasKey('a_venir', $stats);
+
+        $statsApi = collect($this->getJson('/api/stats')->json())->keyBy('statut');
+        $this->assertSame(1, $statsApi['termine']['n']);
+        $this->assertArrayNotHasKey('a_venir', $statsApi);
+    }
+
     public function test_geojson_donnees_2022_from_wayback_source(): void
     {
         $projet = Projet::create([

@@ -6,7 +6,6 @@ use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\Verification;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -19,26 +18,43 @@ class StatsService
         private DepartementService $departements,
     ) {}
 
+    /**
+     * Expression SQL du statut affiché : le verdict de vérification l'emporte
+     * sur le statut calculé (même règle que la carte et les fiches), pour que
+     * les compteurs de l'accueil correspondent à ce qui est affiché.
+     */
+    private function statutAffichageSql(): string
+    {
+        $cases = '';
+        foreach (StatusService::VERIFICATION_STATUT as $etat => $statut) {
+            $cases .= "WHEN verifications.etat = '{$etat}' THEN '{$statut}' ";
+        }
+
+        return "COALESCE(CASE {$cases}END, projets.statut)";
+    }
+
     public function meta(): array
     {
         // Une seule requête groupée remplace cinq COUNT(*) sur `projets`
-        // (la sortie doit rester strictement identique : parité API).
+        // (la forme de la sortie reste strictement identique : parité API).
         $rows = Projet::query()
+            ->leftJoin('verifications', 'verifications.projet_id', '=', 'projets.id')
             ->selectRaw(
-                'statut, COUNT(*) as n, '
-                .'SUM(CASE WHEN potentiellement_termine THEN 1 ELSE 0 END) as pt, '
-                .'SUM(CASE WHEN potentiellement_en_cours THEN 1 ELSE 0 END) as pec, '
-                .'SUM(CASE WHEN estime_termine THEN 1 ELSE 0 END) as et, '
-                ."SUM(CASE WHEN source = 'wayback' THEN 1 ELSE 0 END) as wayback"
+                $this->statutAffichageSql().' as statut_affichage, '
+                .'COUNT(*) as n, '
+                .'SUM(CASE WHEN projets.potentiellement_termine THEN 1 ELSE 0 END) as pt, '
+                .'SUM(CASE WHEN projets.potentiellement_en_cours THEN 1 ELSE 0 END) as pec, '
+                .'SUM(CASE WHEN projets.estime_termine THEN 1 ELSE 0 END) as et, '
+                ."SUM(CASE WHEN projets.source = 'wayback' THEN 1 ELSE 0 END) as wayback"
             )
-            ->groupBy('statut')
-            ->orderBy('statut')
+            ->groupBy('statut_affichage')
+            ->orderBy('statut_affichage')
             ->get();
 
         return [
             'sources' => config('abc.source_dates'),
             'stats' => $rows
-                ->map(fn ($r) => ['statut' => $r->statut, 'n' => (int) $r->n])
+                ->map(fn ($r) => ['statut' => $r->statut_affichage, 'n' => (int) $r->n])
                 ->values()
                 ->all(),
             'countProjets' => (int) $rows->sum('n'),
@@ -69,11 +85,12 @@ class StatsService
     public function stats(): array
     {
         return Projet::query()
-            ->select('statut', DB::raw('COUNT(*) as n'))
-            ->groupBy('statut')
-            ->orderBy('statut')
+            ->leftJoin('verifications', 'verifications.projet_id', '=', 'projets.id')
+            ->selectRaw($this->statutAffichageSql().' as statut_affichage, COUNT(*) as n')
+            ->groupBy('statut_affichage')
+            ->orderBy('statut_affichage')
             ->get()
-            ->map(fn ($r) => ['statut' => $r->statut, 'n' => (int) $r->n])
+            ->map(fn ($r) => ['statut' => $r->statut_affichage, 'n' => (int) $r->n])
             ->values()
             ->all();
     }
