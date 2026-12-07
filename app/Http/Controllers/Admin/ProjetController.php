@@ -24,7 +24,8 @@ class ProjetController extends Controller
     public function fusion(Request $request, Projet $projet, ProjectMergeService $service): JsonResponse
     {
         $validated = $request->validate([
-            'canonique_id' => ['required', 'string', 'max:120'],
+            // projets.id est un string(1000) : les id legacy dépassent 120 caractères.
+            'canonique_id' => ['required', 'string', 'max:1000'],
             'motif' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -85,7 +86,8 @@ class ProjetController extends Controller
     public function renommer(Request $request, Projet $projet, DoublonSuspectService $doublons): JsonResponse
     {
         $validated = $request->validate([
-            'nom' => ['required', 'string', 'max:120'],
+            // projets.nom est un text : les noms longs (communes multiples) dépassent 120 caractères.
+            'nom' => ['required', 'string', 'max:1000'],
             'motif' => ['nullable', 'string', 'max:500'],
         ]);
 

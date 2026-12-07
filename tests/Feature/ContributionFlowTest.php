@@ -235,6 +235,37 @@ class ContributionFlowTest extends TestCase
         ])->assertStatus(422);
     }
 
+    public function test_validation_messages_are_in_french(): void
+    {
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'bidon',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['type'])
+            ->assertJsonPath('message', 'La valeur du champ type de correction est invalide.');
+    }
+
+    public function test_contribution_accepts_long_legacy_projet_id(): void
+    {
+        // Les id legacy sont des slugs : jusqu'à 1000 caractères (string(1000)),
+        // bien au-delà des 120 caractères d'une ancienne validation.
+        $longId = 'atlas-de-la-biodiversite-communale-pour-les-communes-de-dreffeac-severac-saint-gildas-des-bois-sainte-anne-sur-brivet-et-guenrouet';
+        $this->assertGreaterThan(120, strlen($longId));
+
+        Projet::create([
+            'id' => $longId,
+            'nom' => 'ABC de plusieurs communes',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+
+        $this->actingAs($this->contributeur)->postJson('/api/contributions', [
+            'projet_id' => $longId,
+            'type' => 'signalement_inexistant',
+            'texte' => 'Cet ABC n’existe pas, aucune source officielle ne le mentionne.',
+        ])->assertCreated();
+    }
+
     public function test_public_contributions_list_only_shows_validated(): void
     {
         Contribution::create([

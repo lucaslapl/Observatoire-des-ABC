@@ -32,7 +32,9 @@ class ContributionController extends Controller
     public function store(Request $request, ContributionService $service, AnomalyService $anomalies, GeocodeService $geocode): JsonResponse
     {
         $validated = $request->validate([
-            'projet_id' => ['required', 'string', 'max:120'],
+            // projets.id est un string(1000) : les id legacy (slugs longs)
+            // dépassent largement 120 caractères.
+            'projet_id' => ['required', 'string', 'max:1000'],
             'type' => ['required', Rule::in(ContributionService::CONTRIBUTION_TYPES)],
             'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter'])],
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
