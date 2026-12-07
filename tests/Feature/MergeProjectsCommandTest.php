@@ -270,6 +270,54 @@ class MergeProjectsCommandTest extends TestCase
         $this->assertDatabaseHas('projets', ['id' => $canonique->id, 'statut' => 'termine']);
     }
 
+    public function test_la_fusion_conserve_statut_dates_et_verdict_verifies_du_doublon(): void
+    {
+        // Cas réel : /abc/abc-biodiversite-sur-brandivy (fusion du 2026-10-22).
+        // Le canonique est la ligne Fonds vert 2024 (« va débuter », sans
+        // dates, vérification « à vérifier ») ; le doublon est la ligne du
+        // registre OFB (« en cours », 2025–2027, dates confirmées par un
+        // humain). Après fusion, la fiche ne doit pas rester « Va débuter ».
+        $canonique = Projet::create([
+            'id' => 'abc-biodiversite-sur-brandivy-commune-de-brandivy-2024',
+            'nom' => 'ABC biodiversité sur Brandivy',
+            'slug' => 'abc-biodiversite-sur-brandivy',
+            'statut' => 'a_venir',
+            'source' => 'fondsvert-p113-2024',
+        ]);
+        $doublon = Projet::create([
+            'id' => 'abc-de-brandivy-brandivy-2024',
+            'nom' => 'ABC de Brandivy',
+            'slug' => 'abc-de-brandivy',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+            'annee_debut' => 2025,
+            'annee_fin' => 2027,
+        ]);
+        Verification::create(['projet_id' => $canonique->id, 'etat' => 'a_verifier']);
+        Verification::create(['projet_id' => $doublon->id, 'etat' => 'confirme_date', 'note' => 'Dates confirmées : 2025–2027']);
+
+        $this->artisan('abc:merge-projects', ['doublon' => $doublon->id, 'canonique' => $canonique->id])->assertExitCode(0);
+
+        // Statut, dates et verdict conclusif du doublon sont adoptés.
+        $this->assertDatabaseHas('projets', [
+            'id' => $canonique->id,
+            'statut' => 'en_cours',
+            'annee_debut' => 2025,
+            'annee_fin' => 2027,
+        ]);
+        $verif = Verification::find($canonique->id);
+        $this->assertSame('confirme_date', $verif->etat);
+        $this->assertStringContainsString('Dates confirmées : 2025–2027', (string) $verif->note);
+
+        // La fiche affiche « En cours » (le verdict confirme_date ne portant
+        // pas de statut, c'est le statut du projet qui est affiché).
+        $response = $this->get('/abc/abc-biodiversite-sur-brandivy');
+        $response->assertOk();
+        $props = $response->inertiaProps()['projet'];
+        $this->assertSame('en_cours', $props['statut']);
+        $this->assertSame('En cours', $props['statut_label']);
+    }
+
     public function test_une_paire_mise_en_file_apparait_dans_la_worklist(): void
     {
         $canonique = $this->canonique();

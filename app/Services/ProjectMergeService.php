@@ -34,6 +34,19 @@ use Illuminate\Support\Facades\Storage;
  */
 class ProjectMergeService
 {
+    /**
+     * Verdicts de vérification « concluants » : prononcés par un humain sur
+     * l'état du projet (ou ses dates). Un verdict non concluant (a_verifier,
+     * introuvable, douteux) ne doit pas masquer le verdict concluant du
+     * doublon lors d'une fusion.
+     */
+    private const ETATS_CONCLUSANTS = [
+        'confirme_termine',
+        'confirme_en_cours',
+        'toujours_a_venir',
+        'confirme_date',
+    ];
+
     public function __construct(private DoublonSuspectService $doublonsSuspects) {}
 
     /**
@@ -73,6 +86,7 @@ class ProjectMergeService
                 'contributions_deplacees' => Contribution::where('projet_id', $doublon->id)->update(['projet_id' => $canonique->id]),
                 'enrichissement' => $this->mergeEnrichissement($doublon, $canonique),
                 'financements_deplaces' => Financement::where('project_id', $doublon->id)->update(['project_id' => $canonique->id]),
+                'reconciliation' => $this->reconcilierStatutEtDates($doublon, $canonique),
             ];
 
             ProjectAlias::create([
@@ -136,12 +150,48 @@ class ProjectMergeService
     }
 
     /**
+     * Réconciliation du statut et des dates du canonique : la fusion ne doit
+     * pas faire régresser l'information la plus aboutie du doublon. Si le
+     * canonique est « va débuter »/inconnu sans dates et que le doublon est
+     * « en cours »/« terminé » avec des dates (typiquement registre OFB vs
+     * ligne Fonds vert), le canonique adopte le statut et les dates du
+     * doublon — sinon la fiche resterait « Va débuter » malgré des dates
+     * confirmées (cas /abc/abc-biodiversite-sur-brandivy, fusion du
+     * 2026-10-22). Un canonique déjà en cours/terminé n'est jamais dégradé.
+     *
+     * @return array<string, mixed> champs effectivement modifiés
+     */
+    private function reconcilierStatutEtDates(Projet $doublon, Projet $canonique): array
+    {
+        $maj = [];
+
+        if ($canonique->annee_debut === null && $doublon->annee_debut !== null) {
+            $maj['annee_debut'] = $doublon->annee_debut;
+            $maj['annee_fin'] = $doublon->annee_fin;
+        }
+
+        if (in_array($canonique->statut, ['a_venir', 'inconnu'], true)
+            && in_array($doublon->statut, ['en_cours', 'termine'], true)) {
+            $maj['statut'] = $doublon->statut;
+        }
+
+        if ($maj !== []) {
+            $canonique->update($maj);
+        }
+
+        return $maj;
+    }
+
+    /**
      * Migration de la vérification : le travail humain n'est jamais perdu.
-     * Si les deux projets en ont une, l'état du canonique est conservé, la
-     * note du doublon est concaténée, et les motifs automatiques (note_auto)
-     * sont unis — dédoublonnés, et débarrassés des « Doublon suspect » que
-     * la fusion vient justement de résoudre (le collecteur les recréera si
-     * l'ambiguïté persiste avec d'autres homonymes).
+     * Si les deux projets en ont une, l'état du canonique est conservé —
+     * sauf s'il est non concluant (a_verifier, introuvable, douteux) et
+     * que celui du doublon est concluant : le verdict humain du doublon
+     * prime alors. La note du doublon est concaténée, et les motifs
+     * automatiques (note_auto) sont unis — dédoublonnés, et débarrassés des
+     * « Doublon suspect » que la fusion vient justement de résoudre (le
+     * collecteur les recréera si l'ambiguïté persiste avec d'autres
+     * homonymes).
      */
     private function mergeVerification(Projet $doublon, Projet $canonique): string
     {
@@ -160,6 +210,14 @@ class ProjectMergeService
             return 'déplacée';
         }
 
+        $etat = $verifCanonique->etat;
+        $etatAdopte = false;
+        if (! in_array($etat, self::ETATS_CONCLUSANTS, true)
+            && in_array($verifDoublon->etat, self::ETATS_CONCLUSANTS, true)) {
+            $etat = $verifDoublon->etat;
+            $etatAdopte = true;
+        }
+
         $note = trim(($verifCanonique->note ? $verifCanonique->note."\n" : '')
             .'[fusion de '.$doublon->id.'] '.trim((string) $verifDoublon->note));
         $noteAuto = $this->doublonsSuspects->nettoyer(
@@ -168,13 +226,16 @@ class ProjectMergeService
             [$doublon->id]
         );
         $verifCanonique->update([
+            'etat' => $etat,
             'note' => $note !== '' ? $note : null,
             'note_auto' => $noteAuto,
         ]);
 
         $verifDoublon->delete();
 
-        return 'unifiée (note du doublon concaténée)';
+        return $etatAdopte
+            ? "unifiée (verdict conclusif du doublon adopté : {$etat}, note concaténée)"
+            : 'unifiée (note du doublon concaténée)';
     }
 
     /**
