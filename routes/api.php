@@ -98,8 +98,10 @@ Route::middleware('web')->group(function () {
     Route::get('/verifications', [VerificationController::class, 'show']);
 
     Route::get('/contributions', [ContributionController::class, 'index']);
+    // Limite « par minute » (limiter « contributions ») et non par heure :
+    // un contributeur actif applique facilement plus de 10 corrections/heure.
     Route::post('/contributions', [ContributionController::class, 'store'])
-        ->middleware(['auth', 'verified', 'throttle:10,60']);
+        ->middleware(['auth', 'verified', 'throttle:contributions']);
 
     // Modération a posteriori : les contributions sont publiées
     // immédiatement par leurs auteurs ; admin et modérateurs peuvent les

@@ -2,6 +2,7 @@
 import { ref, computed, reactive, onMounted, nextTick, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
+import { messageErreurApi } from '../utils/apiError.js';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import SuggestionModal from '../Components/SuggestionModal.vue';
@@ -158,7 +159,7 @@ const confirmerNonDoublon = async () => {
         router.reload({ only: ['projets', 'compteurs'] });
     } catch (err) {
         nonDoublon.ok = false;
-        nonDoublon.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+        nonDoublon.message = messageErreurApi(err);
     } finally {
         nonDoublon.sending = false;
     }
@@ -197,7 +198,7 @@ const confirmerRenommage = async () => {
         router.reload({ only: ['projets', 'compteurs'] });
     } catch (err) {
         renommage.ok = false;
-        renommage.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+        renommage.message = messageErreurApi(err);
     } finally {
         renommage.sending = false;
     }
@@ -235,7 +236,7 @@ const fusionner = async () => {
         router.reload({ only: ['projets', 'compteurs'] });
     } catch (err) {
         fusion.ok = false;
-        fusion.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+        fusion.message = messageErreurApi(err);
     } finally {
         fusion.sending = false;
     }
@@ -350,7 +351,7 @@ const save = async (p, f) => {
             fache.message = 'Connexion requise : seuls les administrateurs et modérateurs peuvent enregistrer un verdict.';
             fache.login = true;
         } else {
-            fache.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+            fache.message = messageErreurApi(err);
         }
     }
 };

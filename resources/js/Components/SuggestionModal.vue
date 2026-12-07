@@ -2,6 +2,7 @@
 import { computed, onUnmounted, reactive, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
+import { messageErreurApi } from '../utils/apiError.js';
 
 /*
  * Modal de correction d'un ABC, publiée immédiatement par tout inscrit
@@ -277,7 +278,7 @@ const envoyer = async () => {
         } else if (statut === 403) {
             s.message = 'Vérifiez votre adresse email (lien reçu par mail) pour pouvoir envoyer une suggestion.';
         } else {
-            s.message = 'Erreur : ' + (err.response?.data?.error || err.message);
+            s.message = messageErreurApi(err);
         }
     } finally {
         s.sending = false;

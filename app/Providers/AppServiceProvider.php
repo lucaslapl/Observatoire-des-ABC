@@ -67,6 +67,16 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(15)->by($request->ip()),
         ]);
 
+        // Correction d'un projet (POST /api/contributions) : 30/min par
+        // compte vérifié, 120/min par IP (plusieurs comptes derrière une
+        // même adresse). Limite par minute — et non par heure — pour ne pas
+        // frustrer les contributeurs actifs, tout en bloquant les spams à
+        // très courte intervalle.
+        RateLimiter::for('contributions', fn (Request $request) => [
+            Limit::perMinute(30)->by($request->user()->id ?? $request->ip()),
+            Limit::perMinute(120)->by($request->ip()),
+        ]);
+
         // API publique v1 : accès ouvert sans clé, 60 requêtes/min par IP.
         RateLimiter::for('api-v1', fn (Request $request) => [
             Limit::perMinute((int) config('api.throttle_per_minute'))->by($request->ip()),

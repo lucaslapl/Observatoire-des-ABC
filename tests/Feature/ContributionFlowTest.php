@@ -420,9 +420,10 @@ class ContributionFlowTest extends TestCase
         ]);
     }
 
-    public function test_contribution_rate_limited(): void
+    public function test_contribution_rate_limited_per_minute(): void
     {
-        for ($i = 0; $i < 10; $i++) {
+        // Limiter « contributions » : 30/min par compte — la 31e est refusée.
+        for ($i = 0; $i < 30; $i++) {
             $this->postContribution([
                 'projet_id' => $this->projetId,
                 'type' => 'note',
@@ -434,7 +435,7 @@ class ContributionFlowTest extends TestCase
             'projet_id' => $this->projetId,
             'type' => 'note',
             'note' => 'trop',
-        ])->assertStatus(429);
+        ])->assertStatus(429)->assertHeader('Retry-After');
     }
 
     public function test_admin_page_lists_all_comptes(): void
