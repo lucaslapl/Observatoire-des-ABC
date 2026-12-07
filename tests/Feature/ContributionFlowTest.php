@@ -6,6 +6,7 @@ use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\ProjetRepository;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -656,5 +657,118 @@ class ContributionFlowTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('contributions.data', 5)
                 ->where('contributions.current_page', 2));
+    }
+
+    public function test_structure_porteuse_contribution_est_appliquee_et_protegee_du_collect(): void
+    {
+        $response = $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'structure_porteuse' => 'Communauté de communes de Test',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ]);
+
+        $response->assertCreated()->assertJson(['ok' => true, 'publiee' => true]);
+
+        $this->assertSame('Communauté de communes de Test', Projet::find($this->projetId)->structure_porteuse);
+        $this->assertDatabaseHas('contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'statut' => 'validee',
+        ]);
+        $this->assertDatabaseHas('audit_log', [
+            'action' => 'validee',
+            'par_admin' => $this->contributeur->name,
+        ]);
+
+        // La valeur humaine prime sur la source au collect suivant :
+        // un upsert avec une structure différente ne l'écrase pas.
+        (new ProjetRepository)->upsertProjet([
+            'id' => $this->projetId,
+            'nom' => 'ABC Test Ville',
+            'structure_porteuse' => 'Ville Test',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        $this->assertSame('Communauté de communes de Test', Projet::find($this->projetId)->structure_porteuse);
+    }
+
+    public function test_structure_porteuse_requiert_valeur_et_source(): void
+    {
+        // Sans structure porteuse.
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertStatus(422)->assertJsonValidationErrors(['structure_porteuse']);
+
+        // Sans source (correction factuelle, comme statut/dates).
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'structure_porteuse' => 'Communauté de communes de Test',
+        ])->assertStatus(422)->assertJsonValidationErrors(['source']);
+
+        $this->assertSame('Ville Test', Projet::find($this->projetId)->structure_porteuse);
+        $this->assertDatabaseMissing('contributions', ['type' => 'structure_porteuse']);
+    }
+
+    public function test_admin_peut_retirer_une_structure_porteuse_publiee(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'structure_porteuse' => 'Communauté de communes de Test',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated();
+
+        $id = Contribution::where('type', 'structure_porteuse')->value('id');
+
+        $this->actingAs($admin)->postJson("/api/admin/contributions/{$id}/retirer")
+            ->assertOk()->assertJson(['ok' => true]);
+
+        // Valeur d'origine restaurée, protection levée.
+        $this->assertSame('Ville Test', Projet::find($this->projetId)->structure_porteuse);
+        $this->assertDatabaseHas('contributions', ['id' => $id, 'statut' => 'retiree']);
+
+        // Le collect reprend la main sur la structure porteuse.
+        (new ProjetRepository)->upsertProjet([
+            'id' => $this->projetId,
+            'nom' => 'ABC Test Ville',
+            'structure_porteuse' => 'Ville Test Source',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        $this->assertSame('Ville Test Source', Projet::find($this->projetId)->structure_porteuse);
+    }
+
+    public function test_admin_peut_modifier_une_structure_porteuse_publiee(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'structure_porteuse',
+            'structure_porteuse' => 'Communauté de communes de Test',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated();
+
+        $id = Contribution::where('type', 'structure_porteuse')->value('id');
+
+        $this->actingAs($admin)->postJson("/api/admin/contributions/{$id}/modifier", [
+            'structure_porteuse' => 'Association porteuse de Test',
+            'source' => 'https://exemple.fr/abc-test-ville-v2',
+        ])->assertOk()->assertJson(['ok' => true]);
+
+        $this->assertSame('Association porteuse de Test', Projet::find($this->projetId)->structure_porteuse);
+        $this->assertDatabaseHas('audit_log', [
+            'contribution_id' => $id,
+            'action' => 'modifiee',
+            'par_admin' => $admin->name,
+        ]);
     }
 }

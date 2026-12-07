@@ -6,6 +6,7 @@ use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
+use App\Models\Verification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -109,5 +110,32 @@ class GeoJsonCacheTest extends TestCase
         $this->assertSame('un contributeur anonyme', $feature['properties']['contributeur']);
 
         Carbon::setTestNow();
+    }
+
+    public function test_geojson_verif_note_exclut_les_notes_automatiques(): void
+    {
+        Projet::create([
+            'id' => 'abc-note-auto',
+            'nom' => 'ABC Note Auto',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::create(['projet_id' => 'abc-note-auto', 'code_geographique' => '10099', 'libelle_geographique' => 'Z', 'lon' => 2.35, 'lat' => 48.85]);
+        Verification::create([
+            'projet_id' => 'abc-note-auto',
+            'etat' => 'a_verifier',
+            'note' => 'Vérifié sur le terrain en 2026',
+            'note_auto' => 'Correction audit 2026-10-21 — structure porteuse absente du registre OFB : à compléter par enrichissement manuel.',
+        ]);
+
+        $response = $this->getJson('/api/abc.geojson');
+        $response->assertOk();
+        $feature = collect($response->json('features'))->firstWhere('properties.projet_id', 'abc-note-auto');
+
+        // Seule la note humaine est exposée publiquement (popup carte) ;
+        // les corrections automatiques restent dans note_auto (modération).
+        $this->assertSame('Vérifié sur le terrain en 2026', $feature['properties']['verif_note']);
+        $this->assertArrayNotHasKey('note_auto', $feature['properties']);
+        $this->assertStringNotContainsString('Correction audit', json_encode($response->json()));
     }
 }

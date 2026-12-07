@@ -61,6 +61,7 @@ class ContributionController extends Controller
             'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
+            'structure_porteuse' => ['sometimes', 'string', 'max:300'],
             'note' => ['sometimes', 'string', 'max:2000'],
             'lien' => ['sometimes', 'string', 'max:500'],
             'texte' => ['sometimes', 'string', 'max:2000'],
@@ -108,6 +109,7 @@ class ContributionController extends Controller
         return match ($type) {
             'statut' => ['statut_suggere', 'source'],
             'date_debut' => ['annee_debut_suggeree', 'source'],
+            'structure_porteuse' => ['structure_porteuse', 'source'],
             'note' => ['note'],
             'lien' => ['lien'],
             'autre' => ['texte'],

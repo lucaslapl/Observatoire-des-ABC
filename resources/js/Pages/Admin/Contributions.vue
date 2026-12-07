@@ -17,10 +17,10 @@ const props = defineProps({
 });
 
 const ETAT_LABEL = { validee: 'publiée', retiree: 'retirée', refusee: 'refusée', annulee: 'annulée', en_attente: 'en attente' };
-const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
+const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', structure_porteuse: 'Structure porteuse', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
 const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter', inconnu: 'Statut inconnu' };
 // Types éditables depuis le panneau (même liste que ContributionService::TYPES_MODIFIABLES).
-const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre'];
+const TYPES_MODIFIABLES = ['statut', 'date_debut', 'structure_porteuse', 'note', 'lien', 'autre'];
 
 const tabs = [
     { key: 'validee', label: 'Publiées' },
@@ -89,6 +89,7 @@ const ouvrirEdition = (c) => {
     champs.annee_debut = c.raw.annee_debut_suggeree || '';
     champs.annee_fin = c.raw.annee_fin_suggeree || '';
     champs.statut_date = c.raw.statut_suggere || '';
+    champs.structure_porteuse = c.raw.structure_porteuse || '';
     champs.source = c.raw.source || '';
     champs.note = c.raw.note || '';
     champs.lien = c.raw.lien || '';
@@ -132,6 +133,20 @@ const envoyerEdition = async () => {
             return;
         }
         if (champs.note.trim()) body.note = champs.note;
+    }
+    if (c.type === 'structure_porteuse') {
+        if (!champs.structure_porteuse.trim()) {
+            edition.ok = false;
+            edition.message = 'La structure porteuse ne peut pas être vide.';
+            return;
+        }
+        if (!champs.source.trim()) {
+            edition.ok = false;
+            edition.message = 'Une source est obligatoire pour une correction de structure porteuse.';
+            return;
+        }
+        body.structure_porteuse = champs.structure_porteuse.trim();
+        body.source = champs.source;
     }
     if (c.type === 'note') {
         if (!champs.note.trim()) {
@@ -269,10 +284,14 @@ const envoyerEdition = async () => {
                                 </select>
                             </div>
                         </template>
-                        <div v-if="['statut', 'date_debut'].includes(c.type)" class="col-md-6">
+                        <div v-if="c.type === 'structure_porteuse'" class="col-12">
+                            <label class="form-label small mb-1">Structure porteuse <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" maxlength="300" placeholder="Ex. Commune de X…" v-model="champs.structure_porteuse" />
+                        </div>
+                        <div v-if="['statut', 'date_debut', 'structure_porteuse'].includes(c.type)" class="col-md-6">
                             <label class="form-label small mb-1">
                                 Source
-                                <span v-if="(c.type === 'statut' && champs.statut_suggere !== 'inconnu') || (c.type === 'date_debut' && champs.statut_date !== 'inconnu')" class="text-danger">*</span>
+                                <span v-if="c.type === 'structure_porteuse' || (c.type === 'statut' && champs.statut_suggere !== 'inconnu') || (c.type === 'date_debut' && champs.statut_date !== 'inconnu')" class="text-danger">*</span>
                                 <span v-else class="text-muted">(facultative : « Statut inconnu »)</span>
                             </label>
                             <input type="text" class="form-control form-control-sm" placeholder="https://…" v-model="champs.source" />

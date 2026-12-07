@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Commune;
 use App\Models\Projet;
+use App\Models\Verification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -141,6 +142,25 @@ class ProjetSeoTest extends TestCase
             fn (Assert $page) => $page->component('Projet')
                 ->where('projet.departement', ['code' => null, 'label' => null])
                 ->where('projet.communes', [])
+        );
+    }
+
+    public function test_fiche_note_publique_exclut_les_notes_automatiques(): void
+    {
+        $projet = $this->seedMursErigne();
+        Verification::create([
+            'projet_id' => $projet->id,
+            'etat' => 'confirme_en_cours',
+            'note' => 'Vérifié sur le terrain en 2026',
+            'note_auto' => 'Correction audit 2026-10-21 — structure porteuse absente du registre OFB : à compléter par enrichissement manuel.',
+        ]);
+
+        $this->get('/abc/abc-de-murs-erigne')->assertOk()->assertInertia(
+            fn (Assert $page) => $page->component('Projet')
+                ->where('projet.verification.note', 'Vérifié sur le terrain en 2026')
+                // La note automatique (correction audit) n'est jamais
+                // exposée sur la fiche publique : modération uniquement.
+                ->missing('projet.verification.note_auto')
         );
     }
 }

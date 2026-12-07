@@ -47,6 +47,21 @@ class VerificationSplitAutoNotesTest extends TestCase
                 null,
                 '[fusion de abc-d-ambigu-b-2024] Doublon suspect (Paire N°23 du triage 2026-10-21) : motif',
             ],
+            'correction audit seule' => [
+                'Correction audit 2026-10-21 — structure porteuse absente du registre OFB : à compléter par enrichissement manuel.',
+                null,
+                'Correction audit 2026-10-21 — structure porteuse absente du registre OFB : à compléter par enrichissement manuel.',
+            ],
+            'melange humain puis correction audit' => [
+                "Dates confirmées : 2026\nCorrection audit 2026-10-21 — année absente du registre OFB : à compléter après vérification manuelle.",
+                'Dates confirmées : 2026',
+                'Correction audit 2026-10-21 — année absente du registre OFB : à compléter après vérification manuelle.',
+            ],
+            'melange correction audit puis doublon puis humain' => [
+                "Correction audit 2026-10-21 — statut inconnu : à renseigner via vérification manuelle (registre OFB sans avancement exploitable).\nDoublon suspect (Paire N°7 du triage 2026-10-21) : motif\nSource : Ville de Vitré",
+                'Source : Ville de Vitré',
+                "Correction audit 2026-10-21 — statut inconnu : à renseigner via vérification manuelle (registre OFB sans avancement exploitable).\nDoublon suspect (Paire N°7 du triage 2026-10-21) : motif",
+            ],
         ];
     }
 

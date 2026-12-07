@@ -39,6 +39,7 @@ class ContributionController extends Controller
             'statut_suggere' => ['sometimes', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
+            'structure_porteuse' => ['sometimes', 'string', 'max:300'],
             'note' => ['sometimes', 'string', 'max:2000'],
             'lien' => ['sometimes', 'string', 'max:500'],
             'texte' => ['sometimes', 'string', 'max:2000'],
@@ -92,6 +93,24 @@ class ContributionController extends Controller
                 'source' => ['Une source est obligatoire pour ce type de correction : '.
                     'indiquez la page ou le document qui la confirme.'],
             ]);
+        }
+
+        // Renseigner une structure porteuse manquante est une correction
+        // factuelle comme les dates ou le statut : la valeur doit rester
+        // vérifiable (source obligatoire).
+        if ($validated['type'] === 'structure_porteuse') {
+            if (mb_strlen(trim((string) ($validated['structure_porteuse'] ?? ''))) < 3) {
+                throw ValidationException::withMessages([
+                    'structure_porteuse' => ['Indiquez la structure porteuse de cet ABC '.
+                        '(commune, communauté de communes, association…).'],
+                ]);
+            }
+            if (empty($validated['source'])) {
+                throw ValidationException::withMessages([
+                    'source' => ['Une source est obligatoire pour ce type de correction : '.
+                        'indiquez la page ou le document qui la confirme.'],
+                ]);
+            }
         }
 
         // Ajout / retrait de communes : le payload doit porter les codes.

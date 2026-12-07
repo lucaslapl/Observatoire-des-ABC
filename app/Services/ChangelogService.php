@@ -68,6 +68,7 @@ class ChangelogService
     private const CONTRIBUTIONS = [
         'statut' => 'Statut corrigé (contribution publiée)',
         'date_debut' => 'Dates corrigées (contribution publiée)',
+        'structure_porteuse' => 'Structure porteuse renseignée (contribution publiée)',
         'note' => 'Note de vérification ajoutée (contribution publiée)',
         'lien' => 'Lien source ajouté (contribution publiée)',
         'autre' => 'Contribution publiée',

@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  */
 class ContributionService
 {
-    public const CONTRIBUTION_TYPES = ['statut', 'note', 'lien', 'autre', 'date_debut', 'nouveau_projet', 'commune_ajout', 'commune_retrait', 'signalement_inexistant'];
+    public const CONTRIBUTION_TYPES = ['statut', 'note', 'lien', 'autre', 'date_debut', 'structure_porteuse', 'nouveau_projet', 'commune_ajout', 'commune_retrait', 'signalement_inexistant'];
 
     /** Plafond glissant de propositions d'ABC par utilisateur (anti-spam). */
     public const MAX_PROPOSITIONS_7J = 5;
@@ -33,7 +33,7 @@ class ContributionService
      * rééditées en place : ils se retirent, la correction se refait
      * directement par la modération.
      */
-    private const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre'];
+    private const TYPES_MODIFIABLES = ['statut', 'date_debut', 'note', 'lien', 'autre', 'structure_porteuse'];
 
     public function __construct(
         private DepartementService $departements,
@@ -173,6 +173,10 @@ class ContributionService
             return $this->applySignalementInexistant($c, $admin);
         }
 
+        if ($c->type === 'structure_porteuse') {
+            return $this->applyStructurePorteuse($c, $admin);
+        }
+
         $avant = $this->projectStateOf($c->projet_id);
         $cible = $this->verificationTarget($c->type, $c->payload_json ?? [], $avant);
 
@@ -228,6 +232,10 @@ class ContributionService
         }
         if ($c->statut !== 'validee') {
             return ['ok' => false, 'error' => 'Seule une contribution publiée peut être modifiée'];
+        }
+
+        if ($c->type === 'structure_porteuse') {
+            return $this->modifierStructurePorteuse($c, $admin, $payload, $commentaire);
         }
 
         $ancienPayload = $this->payloadArray($c);
@@ -335,6 +343,10 @@ class ContributionService
 
         if ($c->type === 'signalement_inexistant') {
             return $this->revertSignalementInexistant($c, $admin);
+        }
+
+        if ($c->type === 'structure_porteuse') {
+            return $this->revertStructurePorteuse($c, $admin);
         }
 
         $audit = AuditLog::where('contribution_id', $id)
@@ -662,6 +674,112 @@ class ContributionService
     }
 
     /**
+     * Applique une contribution « structure_porteuse » : renseigne la
+     * structure porteuse d'un projet dont la source ne la porte pas (registre
+     * OFB incomplet). La valeur humaine prime ensuite sur la source : le
+     * collect ne l'écrasera pas (ProjetRepository::hasStructurePorteuseHumaine).
+     */
+    protected function applyStructurePorteuse(Contribution $c, string $admin): array
+    {
+        $payload = $this->payloadArray($c);
+        $structure = trim((string) ($payload['structure_porteuse'] ?? ''));
+        if ($structure === '') {
+            return ['ok' => false, 'error' => 'Structure porteuse absente de la suggestion'];
+        }
+
+        $projetId = (string) $c->projet_id;
+        $projet = Projet::find($projetId);
+        if (! $projet) {
+            return ['ok' => false, 'error' => 'Projet introuvable'];
+        }
+
+        $avant = ['projet_id' => $projetId, 'structure_porteuse' => $projet->structure_porteuse];
+        $projet->update(['structure_porteuse' => $structure]);
+
+        $c->update(['statut' => 'validee', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'validee',
+            'avant' => json_encode($avant, JSON_UNESCAPED_UNICODE),
+            'apres' => json_encode(['projet_id' => $projetId, 'structure_porteuse' => $structure], JSON_UNESCAPED_UNICODE),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * Retrait d'une contribution « structure_porteuse » validée : restaure
+     * la structure porteuse antérieure (archivée dans l'audit), la protection
+     * contre le collect disparaît avec la contribution.
+     */
+    protected function revertStructurePorteuse(Contribution $c, string $admin): array
+    {
+        $projetId = (string) $c->projet_id;
+        $log = AuditLog::where('contribution_id', $c->id)
+            ->where('action', 'validee')
+            ->latest('id')
+            ->first();
+        $avant = $log && $log->avant ? json_decode($log->avant, true) : [];
+        $avant = is_array($avant) ? $avant : [];
+        $ancienne = array_key_exists('structure_porteuse', $avant) ? $avant['structure_porteuse'] : null;
+
+        Projet::where('id', $projetId)->update(['structure_porteuse' => $ancienne]);
+
+        $c->update(['statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'retiree',
+            'avant' => json_encode(['projet_id' => $projetId, 'structure_porteuse' => $ancienne], JSON_UNESCAPED_UNICODE),
+            'apres' => null,
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * Modifie une contribution « structure_porteuse » publiée : la nouvelle
+     * valeur remplace l'ancienne sur le projet (journalisée avant/après).
+     */
+    protected function modifierStructurePorteuse(Contribution $c, string $admin, array $payload, ?string $commentaire): array
+    {
+        $structure = trim((string) ($payload['structure_porteuse'] ?? ''));
+        if ($structure === '') {
+            return ['ok' => false, 'error' => 'La structure porteuse ne peut pas être vide.'];
+        }
+
+        $projetId = (string) $c->projet_id;
+        $projet = Projet::find($projetId);
+        if (! $projet) {
+            return ['ok' => false, 'error' => 'Projet introuvable'];
+        }
+
+        $ancienPayload = $this->payloadArray($c);
+        $structureAvant = $projet->structure_porteuse;
+        $projet->update(['structure_porteuse' => $structure]);
+        $c->update([
+            'payload_json' => $payload,
+            'commentaire' => $commentaire ?? $c->commentaire,
+            'traite_par' => $admin,
+            'traite_le' => now(),
+        ]);
+        AuditLog::create([
+            'contribution_id' => $c->id,
+            'action' => 'modifiee',
+            'avant' => json_encode([
+                'projet_id' => $projetId,
+                'payload' => $ancienPayload,
+                'structure_porteuse' => $structureAvant,
+            ], JSON_UNESCAPED_UNICODE),
+            'apres' => json_encode(['projet_id' => $projetId, 'payload' => $payload, 'structure_porteuse' => $structure], JSON_UNESCAPED_UNICODE),
+            'par_admin' => $admin,
+        ]);
+
+        return ['ok' => true];
+    }
+
+    /**
      * Retrait d'une contribution « commune_ajout » validée : supprime les
      * communes qui avaient été ajoutées (codes archivés dans l'audit).
      */
@@ -891,7 +1009,7 @@ class ContributionService
     public static function payloadFromInput(array $input): array
     {
         $p = [];
-        foreach (['statut_suggere', 'annee_debut_suggeree', 'annee_fin_suggeree', 'note', 'lien', 'texte', 'source'] as $key) {
+        foreach (['statut_suggere', 'annee_debut_suggeree', 'annee_fin_suggeree', 'structure_porteuse', 'note', 'lien', 'texte', 'source'] as $key) {
             if (! empty($input[$key])) {
                 $p[$key] = (string) $input[$key];
             }

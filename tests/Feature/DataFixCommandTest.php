@@ -62,7 +62,7 @@ class DataFixCommandTest extends TestCase
         $verification = Verification::find($projet->id);
         $this->assertNotNull($verification);
         $this->assertSame('a_verifier', $verification->etat);
-        $this->assertStringContainsString('année invalide', $verification->note);
+        $this->assertStringContainsString('année invalide', $verification->note_auto);
 
         // Journalisée.
         $this->assertDatabaseHas('audit_log', ['action' => 'data_fix:annee_a_verifier']);
@@ -126,7 +126,7 @@ class DataFixCommandTest extends TestCase
 
         $verification = Verification::find($projet->id);
         $this->assertNotNull($verification);
-        $this->assertStringContainsString('statut inconnu', $verification->note);
+        $this->assertStringContainsString('statut inconnu', $verification->note_auto);
         $this->assertDatabaseHas('audit_log', ['action' => 'data_fix:statut_a_verifier']);
     }
 
@@ -182,7 +182,7 @@ class DataFixCommandTest extends TestCase
 
         $verification = Verification::find($projet->id);
         $this->assertNotNull($verification);
-        $this->assertStringContainsString('non localisé', $verification->note);
+        $this->assertStringContainsString('non localisé', $verification->note_auto);
         $this->assertSame(0, Commune::where('projet_id', $projet->id)->count());
     }
 
@@ -196,8 +196,8 @@ class DataFixCommandTest extends TestCase
         // Pas de modification des données : seulement des notes en worklist.
         $this->assertNull($sansAnnee->refresh()->annee_debut);
         $this->assertNull($sansStructure->refresh()->structure_porteuse);
-        $this->assertStringContainsString('année absente du registre', Verification::find($sansAnnee->id)->note);
-        $this->assertStringContainsString('structure porteuse absente', Verification::find($sansStructure->id)->note);
+        $this->assertStringContainsString('année absente du registre', Verification::find($sansAnnee->id)->note_auto);
+        $this->assertStringContainsString('structure porteuse absente', Verification::find($sansStructure->id)->note_auto);
     }
 
     public function test_tournefort_marque_a_verifier_sans_etre_supprime(): void
@@ -215,8 +215,8 @@ class DataFixCommandTest extends TestCase
 
         $verification = Verification::find($projet->id);
         $this->assertNotNull($verification);
-        $this->assertStringContainsString('origine à confirmer', $verification->note);
-        $this->assertStringContainsString($registreProche->id, $verification->note);
+        $this->assertStringContainsString('origine à confirmer', $verification->note_auto);
+        $this->assertStringContainsString($registreProche->id, $verification->note_auto);
         // Jamais supprimé.
         $this->assertDatabaseHas('projets', ['id' => $projet->id]);
     }
@@ -242,7 +242,7 @@ class DataFixCommandTest extends TestCase
         return [
             'projets' => Projet::pluck('id')->sort()->all(),
             'aliases' => ProjectAlias::pluck('alias_project_id')->sort()->all(),
-            'verifications' => Verification::orderBy('projet_id')->get(['projet_id', 'etat', 'note'])->map(fn ($v) => $v->getAttributes())->all(),
+            'verifications' => Verification::orderBy('projet_id')->get(['projet_id', 'etat', 'note', 'note_auto'])->map(fn ($v) => $v->getAttributes())->all(),
             'audit' => AuditLog::count(),
         ];
     }

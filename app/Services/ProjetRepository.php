@@ -131,6 +131,11 @@ class ProjetRepository
                 // contribution ou un nouveau verdict.
                 unset($data['annee_debut']);
             }
+            if ($this->hasStructurePorteuseHumaine($p['id'])) {
+                // Idem pour la structure porteuse renseignée manuellement
+                // (registre OFB incomplet) : la source ne l'écrase pas.
+                unset($data['structure_porteuse'], $data['type_de_structure_porteuse']);
+            }
             $projet->fill($data);
             $projet->save();
         } else {
@@ -186,6 +191,27 @@ class ProjetRepository
                 ->where(fn ($q) => $q
                     ->where('etat', 'confirme_date')
                     ->orWhere('note', 'LIKE', '%Dates confirmées%'))
+                ->exists();
+    }
+
+    /**
+     * Une structure porteuse a été renseignée par un humain : soit une
+     * contribution de type structure_porteuse validée, soit un verdict de
+     * vérification portant la ligne « Structure porteuse confirmée : … »
+     * dans note_auto. La valeur humaine doit survivre aux collects
+     * suivants. Le retrait de la contribution (statut retiree) lève la
+     * protection et rend la main à la source.
+     */
+    protected function hasStructurePorteuseHumaine(string $projetId): bool
+    {
+        return Contribution::query()
+            ->where('projet_id', $projetId)
+            ->where('type', 'structure_porteuse')
+            ->where('statut', 'validee')
+            ->exists()
+            || Verification::query()
+                ->where('projet_id', $projetId)
+                ->where('note_auto', 'LIKE', '%'.Verification::MARQUEUR_STRUCTURE_CONFIRMEE.'%')
                 ->exists();
     }
 

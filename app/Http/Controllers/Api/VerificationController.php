@@ -30,6 +30,7 @@ class VerificationController extends Controller
             'annee_debut' => ['nullable', 'integer'],
             'annee_fin' => ['nullable', 'integer'],
             'statut_suggere' => ['nullable', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],
+            'structure_porteuse' => ['nullable', 'string', 'max:300'],
         ]);
 
         // Correction de date avec statut constaté : le verdict devient celui
@@ -87,6 +88,29 @@ class VerificationController extends Controller
             ]);
         }
 
+        // Structure porteuse renseignée manuellement (registre OFB
+        // incomplet) : appliquée au projet, et tracée dans note_auto par la
+        // ligne « Structure porteuse confirmée : … » — ce marqueur protège
+        // la valeur contre l'écrasement par le collect (ProjetRepository)
+        // tout en restant invisible publiquement. Une ligne antérieure est
+        // remplacée, pas empilée.
+        $structure = isset($validated['structure_porteuse'])
+            ? trim((string) $validated['structure_porteuse'])
+            : '';
+        if ($structure !== '') {
+            Projet::where('id', $validated['projet_id'])->update(['structure_porteuse' => $structure]);
+
+            $verification = Verification::find($validated['projet_id']);
+            if ($verification) {
+                $noteAuto = Verification::retirerLignesAutoParMarqueur(
+                    $verification->note_auto,
+                    Verification::MARQUEUR_STRUCTURE_CONFIRMEE,
+                );
+                $noteAuto = trim(($noteAuto !== null ? $noteAuto."\n" : '').Verification::MARQUEUR_STRUCTURE_CONFIRMEE.' '.$structure);
+                $verification->update(['note_auto' => $noteAuto !== '' ? $noteAuto : null]);
+            }
+        }
+
         AuditLog::create([
             'contribution_id' => null,
             'action' => 'verification',
@@ -98,6 +122,7 @@ class VerificationController extends Controller
                 'statut_constate' => $statutConstate,
                 'annee_debut' => $validated['annee_debut'] ?? null,
                 'annee_fin' => $validated['annee_fin'] ?? null,
+                'structure_porteuse' => $structure !== '' ? $structure : null,
                 'note' => $note,
                 'lien' => $validated['lien'] ?? null,
             ]),

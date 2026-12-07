@@ -311,6 +311,8 @@ class DataFixCommand extends Command
 
     /**
      * Met en file /verify sans jamais écraser un verdict humain existant.
+     * La note part dans note_auto (jamais dans la note publique) : ce sont
+     * des corrections automatiques, visibles uniquement côté modération.
      * Renvoie true si quelque chose a changé (idempotence par marqueur).
      */
     private function mettreEnFile(string $projetId, string $marqueurCourt, string $note): bool
@@ -323,17 +325,17 @@ class DataFixCommand extends Command
 
         $verification = Verification::find($projetId);
         if (! $verification) {
-            Verification::create(['projet_id' => $projetId, 'etat' => 'a_verifier', 'note' => $note]);
+            Verification::create(['projet_id' => $projetId, 'etat' => 'a_verifier', 'note_auto' => $note]);
 
             return true;
         }
 
-        if (str_contains((string) $verification->note, $marqueurCourt)) {
+        if (str_contains((string) $verification->note_auto, $marqueurCourt)) {
             return false; // déjà en file : idempotence
         }
 
         $verification->update([
-            'note' => trim(($verification->note ? $verification->note."\n" : '').$note),
+            'note_auto' => trim(($verification->note_auto ? $verification->note_auto."\n" : '').$note),
         ]);
 
         return true;

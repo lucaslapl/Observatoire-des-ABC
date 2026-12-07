@@ -8,6 +8,7 @@ use App\Models\Projet;
 use App\Models\User;
 use App\Models\Verification;
 use App\Services\ContributionService;
+use App\Services\ProjetRepository;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -519,5 +520,58 @@ class ModerateurAccessTest extends TestCase
             ->assertStatus(400);
 
         $this->assertTrue($admin->refresh()->hasRole('admin'));
+    }
+
+    public function test_verdict_avec_structure_porteuse_met_a_jour_le_projet_et_protege_la_valeur(): void
+    {
+        $this->actingAs($this->moderateur)
+            ->postJson('/api/verifications', [
+                'projet_id' => $this->projetId,
+                'etat' => 'confirme_en_cours',
+                'structure_porteuse' => 'Communauté de communes de Modo',
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        // Appliquée au projet, journalisée, et tracée dans note_auto (marqueur
+        // de protection collect) — la note publique n'est pas polluée.
+        $this->assertSame('Communauté de communes de Modo', Projet::find($this->projetId)->structure_porteuse);
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertStringContainsString(
+            Verification::MARQUEUR_STRUCTURE_CONFIRMEE.' Communauté de communes de Modo',
+            (string) $verification->note_auto,
+        );
+        $this->assertNull($verification->note);
+        $this->assertDatabaseHas('audit_log', [
+            'action' => 'verification',
+            'par_admin' => $this->moderateur->name,
+        ]);
+
+        // Le collect ne l'écrase pas.
+        (new ProjetRepository)->upsertProjet([
+            'id' => $this->projetId,
+            'nom' => 'ABC Modo Ville',
+            'structure_porteuse' => 'Ville Modo',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        $this->assertSame('Communauté de communes de Modo', Projet::find($this->projetId)->structure_porteuse);
+    }
+
+    public function test_verdict_sans_structure_porteuse_ne_touche_pas_le_projet(): void
+    {
+        $this->actingAs($this->moderateur)
+            ->postJson('/api/verifications', [
+                'projet_id' => $this->projetId,
+                'etat' => 'confirme_termine',
+            ])
+            ->assertOk();
+
+        $this->assertSame('Ville Modo', Projet::find($this->projetId)->structure_porteuse);
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertStringNotContainsString(
+            Verification::MARQUEUR_STRUCTURE_CONFIRMEE,
+            (string) $verification->note_auto,
+        );
     }
 }

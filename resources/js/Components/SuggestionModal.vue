@@ -22,6 +22,7 @@ const emit = defineEmits(['fermer', 'appliquee']);
 const SUGG_TYPES = {
     statut: 'Statut du projet',
     date_debut: 'Années de début / fin',
+    structure_porteuse: 'Structure porteuse',
     note: 'Note',
     lien: 'Lien (URL)',
     commune_ajout: 'Ajouter une commune',
@@ -32,6 +33,7 @@ const SUGG_TYPES = {
 const SUGG_HELP = {
     statut: "Le statut affiché est inexact : indiquez celui que vous avez constaté (terminé, en cours, à venir), ou « Statut inconnu » si vous n'avez pas pu déterminer où en est l'ABC. La source est obligatoire sauf pour « Statut inconnu ». Une note publique facultative peut préciser la raison du choix.",
     date_debut: "Corrigez les années de l'ABC. L'année de début seule suffit si c'est tout ce que vous avez pu confirmer ; l'année de fin et le statut constaté sont optionnels. La source est obligatoire, sauf si le statut constaté est « Statut inconnu ». Précisez le statut si le recalcul automatique est faux (ex. ABC débuté en cours d'année encore affiché « à venir »). Une note publique facultative peut préciser la correction.",
+    structure_porteuse: "La structure porteuse de cet ABC est absente ou erronée (souvent le cas quand le registre de l'OFB est incomplet) : indiquez qui porte réellement l'ABC (commune, communauté de communes, association…). La source est obligatoire.",
     note: 'Proposez la note qui devrait remplacer celle affichée.',
     lien: "Indiquez l'URL de la page officielle du projet (actuelle ou plus récente).",
     commune_ajout: "Une commune manque au périmètre de cet ABC (souvent le cas d'un ABC proposé par un contributeur) : recherchez-la par nom, elle sera ajoutée immédiatement. Une commune déjà rattachée est ignorée, une commune trop éloignée du périmètre est refusée (anomalie).",
@@ -44,6 +46,7 @@ const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: '�
 const s = reactive({
     type: SUGG_TYPES[props.typeInitial] ? props.typeInitial : 'statut',
     statut: 'termine', statut_date: '', annee_debut: '', annee_fin: '', source: '',
+    structure: props.projet.structure_porteuse || '',
     note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false,
     message: '', ok: false, contact: false, publiee: false,
     communes: [], perimetre: [], perimetreCharge: false, perimetreEnCours: false, perimetreErreur: '',
@@ -183,6 +186,7 @@ const messageApplication = (type, data) => {
     }
     if (type === 'date_debut') return 'Dates corrigées et appliquées au projet.';
     if (type === 'statut') return 'Statut corrigé et appliqué au projet.';
+    if (type === 'structure_porteuse') return 'Structure porteuse appliquée au projet.';
     if (type === 'note') return 'Note appliquée au projet.';
     if (type === 'lien') return 'Lien appliqué au projet.';
 
@@ -202,9 +206,11 @@ const envoyer = async () => {
     if (s.commentaire) body.commentaire = s.commentaire;
     // La source n'est obligatoire que pour un statut déterminé : avec
     // « Statut inconnu », on affirme justement ne pas avoir pu conclure.
-    const sourceRequise = s.type === 'statut'
-        ? s.statut !== 'inconnu'
-        : s.type === 'date_debut' && s.statut_date !== 'inconnu';
+    const sourceRequise = s.type === 'structure_porteuse'
+        ? true
+        : s.type === 'statut'
+            ? s.statut !== 'inconnu'
+            : s.type === 'date_debut' && s.statut_date !== 'inconnu';
     if (s.type === 'statut') {
         if (sourceRequise && !s.source.trim()) {
             s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ce statut.';
@@ -230,6 +236,18 @@ const envoyer = async () => {
         if (s.source.trim()) body.source = s.source;
         if (s.statut_date) body.statut_suggere = s.statut_date;
         if (s.note.trim()) body.note = s.note;
+    }
+    if (s.type === 'structure_porteuse') {
+        if (!s.structure.trim()) {
+            s.message = 'Indiquez la structure porteuse de cet ABC (commune, communauté de communes, association…).';
+            return;
+        }
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme cette structure porteuse.';
+            return;
+        }
+        body.structure_porteuse = s.structure.trim();
+        body.source = s.source.trim();
     }
     if (s.type === 'note') body.note = s.note;
     if (s.type === 'lien') body.lien = s.lien;
@@ -271,6 +289,7 @@ const envoyer = async () => {
         s.communes = [];
         s.texte = '';
         s.note = '';
+        s.structure = '';
         s.message = messageApplication(s.type, resp.data);
         emit('appliquee', { type: s.type, message: s.message, data: resp.data });
         fermerApresPublication();
@@ -369,6 +388,12 @@ const envoyer = async () => {
                     </select>
                 </div>
             </template>
+            <div v-if="s.type === 'structure_porteuse'" class="mb-3">
+                <label class="form-label small mb-1">Structure porteuse <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" maxlength="300" placeholder="Ex. Commune de X, Communauté de communes de Y…" v-model="s.structure" />
+                <label class="form-label small mb-1 mt-2">Source <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" placeholder="Page ou document qui confirme cette structure porteuse (https://…)" v-model="s.source" />
+            </div>
             <div v-if="s.type === 'note'" class="mb-3">
                 <label class="form-label small mb-1">Note proposée</label>
                 <textarea class="form-control" rows="3" placeholder="Texte qui devrait remplacer la note actuelle" v-model="s.note"></textarea>

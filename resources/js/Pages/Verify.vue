@@ -66,7 +66,7 @@ const sEtat = ref('a_verifier');
 const sQ = ref('');
 
 const forms = reactive({});
-const form = (p) => forms[p.id] || (forms[p.id] = { etat: p.etat, statut: '', note: p.note || '', lien: p.lien || '', annee_debut: p.annee_debut || '', annee_fin: p.annee_fin || '' });
+const form = (p) => forms[p.id] || (forms[p.id] = { etat: p.etat, statut: '', note: p.note || '', lien: p.lien || '', annee_debut: p.annee_debut || '', annee_fin: p.annee_fin || '', structure_porteuse: p.structure_porteuse || '' });
 
 // Modal de suggestion (composant SuggestionModal) : un seul projet à la
 // fois, l'utilisateur se concentre sur la correction qu'il veut apporter.
@@ -331,6 +331,11 @@ const save = async (p, f) => {
         if (fin) body.annee_fin = fin;
         if (f.statut) body.statut_suggere = f.statut;
     }
+    // Structure porteuse renseignée manuellement (registre OFB incomplet) :
+    // envoyée seulement si elle change, appliquée au projet par le backend.
+    if (f.structure_porteuse && f.structure_porteuse.trim() && f.structure_porteuse.trim() !== (p.structure_porteuse || '')) {
+        body.structure_porteuse = f.structure_porteuse.trim();
+    }
     try {
         await axios.post('/api/verifications', body);
         const target = props.projets.find((x) => x.id === p.id);
@@ -338,6 +343,7 @@ const save = async (p, f) => {
         // correspondant au lieu de « confirme_date ».
         target.etat = (f.etat === 'confirme_date' && f.statut) ? ETAT_POUR_STATUT[f.statut] : f.etat;
         target.note = f.note;
+        if (body.structure_porteuse) target.structure_porteuse = body.structure_porteuse;
         target.verifie_le = new Date().toISOString();
         target.verifie_par = user.value?.name || null;
         if (f.etat === 'confirme_date' && (Number(f.annee_debut) || Number(f.annee_fin))) {
@@ -774,6 +780,10 @@ const save = async (p, f) => {
                         </div>
                     </template>
 
+                    <div class="mb-3">
+                        <label class="form-label small mb-1">Structure porteuse <span class="text-muted">(optionnelle — si absente du registre OFB, elle ne sera pas écrasée par les collects)</span></label>
+                        <input type="text" class="form-control" maxlength="300" placeholder="Ex. Commune de X, Communauté de communes de Y…" v-model="formActif.structure_porteuse" />
+                    </div>
                     <div class="mb-3">
                         <label class="form-label small mb-1">Note <span class="text-muted">(optionnelle)</span></label>
                         <input type="text" class="form-control" placeholder="Contexte du verdict" v-model="formActif.note" />
