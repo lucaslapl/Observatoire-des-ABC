@@ -221,6 +221,122 @@ class CommuneContourServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    private function geometryMetro(): array
+    {
+        // Géométrie de métropole (Nancy) — incohérente pour un code 97/98.
+        return $this->geometry();
+    }
+
+    private function geometryGuyane(): array
+    {
+        return [
+            'type' => 'Polygon',
+            'coordinates' => [[[-54.03, 5.62], [-54.0, 5.66], [-53.96, 5.64], [-54.03, 5.62]]],
+        ];
+    }
+
+    public function test_api_geometrie_metro_pour_code_outremer_est_rejetee(): void
+    {
+        Http::fake([
+            'geo.api.gouv.fr/communes/97306*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometryMetro(),
+                'properties' => ['code' => '97306', 'nom' => 'Mana'],
+            ]),
+        ]);
+
+        $this->assertNull(app(CommuneContourService::class)->contour('97306'));
+        $this->assertNull(GeoCache::find('97306')?->contour);
+    }
+
+    public function test_api_geometrie_outremer_valide_est_acceptee(): void
+    {
+        Http::fake([
+            'geo.api.gouv.fr/communes/97306*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometryGuyane(),
+                'properties' => ['code' => '97306', 'nom' => 'Mana'],
+            ]),
+        ]);
+
+        $contour = app(CommuneContourService::class)->contour('97306');
+
+        $this->assertSame('Polygon', $contour['type']);
+        $this->assertSame('Polygon', GeoCache::find('97306')->contour['type']);
+    }
+
+    public function test_import_geojson_rejette_les_geometries_metro_des_codes_outremer(): void
+    {
+        $reunion = [
+            'type' => 'Polygon',
+            'coordinates' => [[[55.5, -21.1], [55.6, -21.1], [55.6, -21.0], [55.5, -21.0], [55.5, -21.1]]],
+        ];
+        $geojson = json_encode([
+            'type' => 'FeatureCollection',
+            'features' => [
+                [
+                    'type' => 'Feature',
+                    'properties' => ['codgeo' => '97306', 'nom' => 'Mana'],
+                    'geometry' => $this->geometryMetro(), // artefact Admin Express
+                ],
+                [
+                    'type' => 'Feature',
+                    'properties' => ['codgeo' => '97401', 'nom' => 'Saint-Denis'],
+                    'geometry' => $reunion,
+                ],
+            ],
+        ]);
+        $file = tempnam(sys_get_temp_dir(), 'com').'.geojson';
+        file_put_contents($file, $geojson);
+        Http::fake();
+
+        try {
+            $r = app(CommuneContourService::class)->importerDepuisGeojson($file, ['97306', '97401']);
+        } finally {
+            unlink($file);
+        }
+
+        $this->assertSame(2, $r['lus']);
+        $this->assertSame(1, $r['importes']);
+        $this->assertSame(1, $r['ignores']);
+        $this->assertNull(GeoCache::find('97306'));
+        $this->assertSame('Polygon', GeoCache::find('97401')->contour['type']);
+        Http::assertNothingSent();
+    }
+
+    public function test_purger_contours_incoherents_ne_touche_que_les_outremer_invalides(): void
+    {
+        GeoCache::create([
+            'code_geographique' => '97306',
+            'lon' => -53.68,
+            'lat' => 5.0,
+            'contour' => $this->geometryMetro(),
+        ]);
+        GeoCache::create([
+            'code_geographique' => '98812',
+            'lon' => 164.26,
+            'lat' => -20.56,
+            'contour' => [
+                'type' => 'Polygon',
+                'coordinates' => [[[164.2, -20.6], [164.3, -20.6], [164.3, -20.5], [164.2, -20.5], [164.2, -20.6]]],
+            ],
+        ]);
+        GeoCache::create([
+            'code_geographique' => '54395',
+            'lon' => 6.18,
+            'lat' => 48.69,
+            'contour' => $this->geometryMetro(),
+        ]);
+
+        $r = app(CommuneContourService::class)->purgerContoursIncoherents();
+
+        $this->assertSame(2, $r['examines']);
+        $this->assertSame(1, $r['purges']);
+        $this->assertNull(GeoCache::find('97306')->contour);
+        $this->assertNotNull(GeoCache::find('98812')->contour);
+        $this->assertNotNull(GeoCache::find('54395')->contour);
+    }
+
     public function test_import_diagnostic_si_aucun_code_reconnu(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'com').'.geojson';

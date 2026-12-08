@@ -81,7 +81,7 @@ class CommuneContourService
                     continue;
                 }
                 $geometry = $this->geometrieValide($res->json('geometry'));
-                if ($geometry === null) {
+                if ($geometry === null || ! $this->geometrieCoherente($code, $geometry)) {
                     continue;
                 }
                 GeoCache::updateOrCreate(
@@ -122,6 +122,39 @@ class CommuneContourService
             'en_cache' => $enCache,
             'fetched' => count($codes) - $enCache,
         ];
+    }
+
+    /**
+     * Purge les contours d'outre-mer (97/98) incohérents déjà en cache
+     * (artefact Admin Express local : géométrie de métropole) : le contour
+     * passe à null et sera re-fetché depuis l'API au prochain passage.
+     *
+     * @param  array<int, string>|null  $codes  null = tous les codes 97/98 en cache
+     * @return array{examines: int, purges: int}
+     */
+    public function purgerContoursIncoherents(?array $codes = null): array
+    {
+        $query = GeoCache::query()->whereNotNull('contour');
+        if ($codes === null) {
+            $query->where(fn ($q) => $q->where('code_geographique', 'like', '97%')
+                ->orWhere('code_geographique', 'like', '98%'));
+        } else {
+            $query->whereIn('code_geographique', $codes);
+        }
+
+        $examines = 0;
+        $purges = 0;
+        foreach ($query->get(['code_geographique', 'contour']) as $g) {
+            $examines++;
+            $geometry = is_array($g->contour) ? $g->contour : null;
+            if ($geometry !== null && ! $this->geometrieCoherente($g->code_geographique, $geometry)) {
+                $g->contour = null;
+                $g->save();
+                $purges++;
+            }
+        }
+
+        return ['examines' => $examines, 'purges' => $purges];
     }
 
     /**
@@ -166,7 +199,7 @@ class CommuneContourService
                 continue;
             }
             $geometry = $this->geometrieValide($feature['geometry']);
-            if ($geometry === null) {
+            if ($geometry === null || ! $this->geometrieCoherente($code, $geometry)) {
                 $ignores++;
 
                 continue;
@@ -333,5 +366,73 @@ class CommuneContourService
         }
 
         return $geometry;
+    }
+
+    /**
+     * Bounding box (WGS84) de la France métropolitaine + Corse. Toute
+     * géométrie entièrement contenue dedans est incohérente pour un code
+     * INSEE d'outre-mer (97/98) : les exports Admin Express locaux
+     * (a-com2025/a-com2026) associent à ces codes des géométries de
+     * métropole — jamais importées ni mises en cache.
+     */
+    private const BOX_METRO = ['lonMin' => -6.0, 'lonMax' => 10.0, 'latMin' => 41.0, 'latMax' => 51.5];
+
+    /**
+     * Cohérence géographique entre le code INSEE et la géométrie reçue
+     * (API ou fichier Admin Express). Seuls les codes d'outre-mer (97/98)
+     * sont contrôlés : une géométrie entièrement dans la bounding box
+     * métropole pour ces codes est un artefact de la source, pas un
+     * contour réel.
+     *
+     * @param  array{type: string, coordinates: mixed}  $geometry
+     */
+    private function geometrieCoherente(string $code, array $geometry): bool
+    {
+        $dept = strtoupper(substr($code, 0, 2));
+        if ($dept !== '97' && $dept !== '98') {
+            return true;
+        }
+
+        [$lonMin, $lonMax, $latMin, $latMax] = $this->bornes($geometry['coordinates']);
+        if ($lonMin === null || $latMin === null) {
+            return false;
+        }
+
+        $dansMetro = $lonMin >= self::BOX_METRO['lonMin'] && $lonMax <= self::BOX_METRO['lonMax']
+            && $latMin >= self::BOX_METRO['latMin'] && $latMax <= self::BOX_METRO['latMax'];
+
+        return ! $dansMetro;
+    }
+
+    /**
+     * Bornes [lonMin, lonMax, latMin, latMax] d'une géométrie GeoJSON
+     * (valeurs null si aucun point trouvé).
+     *
+     * @return array{0: ?float, 1: ?float, 2: ?float, 3: ?float}
+     */
+    private function bornes(mixed $coordinates): array
+    {
+        $minLon = $maxLon = $minLat = $maxLat = null;
+        $walk = function (mixed $c) use (&$walk, &$minLon, &$maxLon, &$minLat, &$maxLat): void {
+            if (! is_array($c) || $c === []) {
+                return;
+            }
+            if (is_numeric($c[0] ?? null) && is_numeric($c[1] ?? null)) {
+                $lon = (float) $c[0];
+                $lat = (float) $c[1];
+                $minLon = $minLon === null ? $lon : min($minLon, $lon);
+                $maxLon = $maxLon === null ? $lon : max($maxLon, $lon);
+                $minLat = $minLat === null ? $lat : min($minLat, $lat);
+                $maxLat = $maxLat === null ? $lat : max($maxLat, $lat);
+
+                return;
+            }
+            foreach ($c as $sub) {
+                $walk($sub);
+            }
+        };
+        $walk($coordinates);
+
+        return [$minLon, $maxLon, $minLat, $maxLat];
     }
 }
