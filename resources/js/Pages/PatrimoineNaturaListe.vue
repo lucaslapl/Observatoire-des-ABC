@@ -4,6 +4,8 @@ import { Link, router } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import PortailZnieffBanner from '../Components/PortailZnieffBanner.vue';
+import { PORTAIL_ZNIEFF_URL } from '../utils/portailZnieff.js';
 
 const props = defineProps({
     listing: { type: Object, required: true },
@@ -62,6 +64,11 @@ const pageUrl = (n) => {
                 (<a href="https://inpn.mnhn.fr" target="_blank" rel="noopener">INPN</a>) touchent au moins une
                 commune ayant un ABC.
             </p>
+
+            <PortailZnieffBanner
+                :url="`${PORTAIL_ZNIEFF_URL}/natura`"
+                texte="Les sites Natura 2000 ont aussi leur fiche sur znieff.fr →"
+            />
 
             <div class="row mb-3">
                 <div class="col-sm-6 col-md-4">

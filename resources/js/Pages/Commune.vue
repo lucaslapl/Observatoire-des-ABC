@@ -5,6 +5,7 @@ import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
 import SourcesPatrimoine from '../Components/SourcesPatrimoine.vue';
+import { lienCommunePortail } from '../utils/portailZnieff.js';
 
 const props = defineProps({
     commune: { type: Object, required: true },
@@ -141,6 +142,9 @@ const jsonLd = computed(() => {
                     Méthode détaillée : <Link class="text-decoration-none" href="/methodologie">méthodologie</Link>.
                 </p>
                 <SourcesPatrimoine :versions="patrimoine.versions" class="d-block mb-3" />
+                <p class="small">
+                    <a :href="lienCommunePortail(c.libelle)" target="_blank" rel="noopener">Voir cette commune sur znieff.fr</a>
+                </p>
 
                 <div v-if="patrimoine.znieff.length" class="mb-3">
                     <h3 class="h6">ZNIEFF</h3>

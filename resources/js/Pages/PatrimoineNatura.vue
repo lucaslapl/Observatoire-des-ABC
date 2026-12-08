@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import { lienNaturaPortail } from '../utils/portailZnieff.js';
 
 const props = defineProps({
     site: { type: Object, required: true },
@@ -86,6 +87,16 @@ const jsonLd = computed(() => [
             </p>
 
             <p class="mb-3">{{ s.chapeau }}</p>
+
+            <p class="mb-3">
+                <a
+                    class="btn btn-outline-success btn-sm"
+                    :href="lienNaturaPortail(s.sitecode)"
+                    target="_blank"
+                    rel="noopener"
+                    title="Ouvre la fiche de ce site Natura 2000 sur znieff.fr (nouvel onglet)"
+                >Voir ce site Natura 2000 sur znieff.fr</a>
+            </p>
 
             <div v-if="s.pdf_local || s.docob.length" class="my-3">
                 <h2 class="h6">Document d'objectifs</h2>

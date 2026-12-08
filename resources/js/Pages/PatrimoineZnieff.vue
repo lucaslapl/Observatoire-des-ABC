@@ -4,6 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import { lienZnieffPortail } from '../utils/portailZnieff.js';
 
 const props = defineProps({
     znieff: { type: Object, required: true },
@@ -67,6 +68,16 @@ const jsonLd = computed(() => [
             </p>
 
             <p class="mb-3">{{ z.chapeau }}</p>
+
+            <p class="mb-3">
+                <a
+                    class="btn btn-outline-success btn-sm"
+                    :href="lienZnieffPortail(z.id_national)"
+                    target="_blank"
+                    rel="noopener"
+                    title="Ouvre la fiche de cette ZNIEFF sur znieff.fr (nouvel onglet)"
+                >Voir cette ZNIEFF sur znieff.fr</a>
+            </p>
 
             <div v-if="z.texte_delimitation || z.texte_bilan" class="card my-3 bg-body-tertiary border-0">
                 <div class="card-body">

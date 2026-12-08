@@ -5,6 +5,7 @@ import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
 import SourcesPatrimoine from '../Components/SourcesPatrimoine.vue';
+import { lienAirePortail, lienNaturaPortail, lienZnieffPortail } from '../utils/portailZnieff.js';
 
 const props = defineProps({
     projet: { type: Object, required: true },
@@ -152,6 +153,7 @@ const libelleTotal = (section, singulier, pluriel) => {
                                     <td>
                                         <Link class="text-reset text-decoration-none" :href="`/patrimoine/znieff/${z.id_national}`" :title="`Fiche ZNIEFF ${z.nom}`">{{ z.nom }}</Link>
                                         <span class="text-muted"> ({{ z.id_national }})</span>
+                                        <a class="text-decoration-none ms-1" :href="lienZnieffPortail(z.id_national)" target="_blank" rel="noopener" title="Voir cette ZNIEFF sur znieff.fr — projet indépendant (nouvel onglet)">znieff.fr</a>
                                     </td>
                                     <td><span class="badge text-bg-light" :title="z.ty_zone === 1 ? 'Secteur de grand intérêt biologique' : 'Grand ensemble naturel riche'">Type {{ z.ty_zone }}</span></td>
                                     <td class="text-end">{{ z.surface_ha ? fmtNb(z.surface_ha, 0) : '—' }}</td>
@@ -194,6 +196,7 @@ const libelleTotal = (section, singulier, pluriel) => {
                                     <td>
                                         <Link class="text-reset text-decoration-none" :href="`/patrimoine/natura/${s.sitecode}`" :title="`Fiche Natura 2000 ${s.nom || s.sitecode}`">{{ s.nom || 'Site ' + s.sitecode }}</Link>
                                         <span class="text-muted"> ({{ s.sitecode }})</span>
+                                        <a class="text-decoration-none ms-1" :href="lienNaturaPortail(s.sitecode)" target="_blank" rel="noopener" title="Voir ce site Natura 2000 sur znieff.fr — projet indépendant (nouvel onglet)">znieff.fr</a>
                                     </td>
                                     <td><span class="badge text-bg-light" :title="s.type_site === 'ZPS' ? 'Zone de protection spéciale (directive Oiseaux)' : 'Zone spéciale de conservation (directive Habitats)'">{{ s.type_site === 'ZPS' ? 'ZPS' : 'ZSC' }}</span></td>
                                     <td class="text-end">{{ s.nb_habitats || '—' }}</td>
@@ -236,6 +239,7 @@ const libelleTotal = (section, singulier, pluriel) => {
                                     <td>
                                         <a v-if="a.lien_fiche" :href="a.lien_fiche" target="_blank" rel="noopener">{{ a.nom }}</a>
                                         <template v-else>{{ a.nom }}</template>
+                                        <a class="text-decoration-none ms-1" :href="lienAirePortail(a.id_mnhn)" target="_blank" rel="noopener" title="Voir cette aire protégée sur znieff.fr — projet indépendant (nouvel onglet)">znieff.fr</a>
                                     </td>
                                     <td>{{ a.type_espace }}</td>
                                     <td class="text-end">{{ a.surface_perimetre_ha ? fmtNb(a.surface_perimetre_ha, 0) : '—' }}</td>
