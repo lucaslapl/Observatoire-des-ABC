@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/favicon.svg" alt="Logo de l'Observatoire des ABC" width="120">
+</p>
+
 # Observatoire des ABC
 
 [![CI](https://github.com/lucaslapl/Observatoire-des-ABC/actions/workflows/ci.yml/badge.svg)](https://github.com/lucaslapl/Observatoire-des-ABC/actions/workflows/ci.yml)
