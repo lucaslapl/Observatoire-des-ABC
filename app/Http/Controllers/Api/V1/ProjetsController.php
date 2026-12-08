@@ -35,6 +35,16 @@ class ProjetsController extends Controller
      * `bbox` (`lon_min,lat_min,lon_max,lat_max`, WGS84).
      * Format GeoJSON avec `format=geojson` ou `Accept: application/geo+json`.
      *
+     * @queryParam statut string Filtre sur le statut affiché : a_venir, en_cours, termine ou inconnu. Example: en_cours
+     * @queryParam annee int Année de début du projet (1990-2100). Example: 2024
+     * @queryParam code_insee string Code INSEE d'une commune couverte, 5 caractères. Example: 56003
+     * @queryParam departement string Code du département (ex. 56, 2a, 972). Example: 56
+     * @queryParam region string Région : slug, code INSEE ou libellé. Example: bretagne
+     * @queryParam porteur string Recherche partielle sur la structure porteuse. Example: communauté de communes
+     * @queryParam bbox string Emprise « lon_min,lat_min,lon_max,lat_max » en WGS84. Example: -4.55,47.95,-4.30,48.20
+     * @queryParam per_page int Résultats par page, entre 1 et 100. Example: 25
+     * @queryParam format string Format de sortie : json ou geojson. Example: geojson
+     *
      * @group Projets
      */
     public function index(Request $request): JsonResponse
@@ -80,7 +90,7 @@ class ProjetsController extends Controller
      *
      * @group Projets
      *
-     * @urlParam id string required Identifiant du projet (ex. abc-albi-albi-2017).
+     * @urlParam id string required Identifiant du projet (ex. abc-albi-albi-2017). Example: abc-albi-albi-2017
      */
     public function show(string $id): JsonResponse
     {

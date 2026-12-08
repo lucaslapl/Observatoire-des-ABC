@@ -26,7 +26,7 @@
             </style>
 
     <script>
-        var tryItOutBaseUrl = "https://observatoire-abc.fr";
+        var tryItOutBaseUrl = "http://localhost:8000";
         var useCsrf = Boolean();
         var csrfUrl = "/sanctum/csrf-cookie";
     </script>
@@ -175,7 +175,7 @@ projets vérifiés, anomalies, contributions en attente.</a>
     </ul>
 
     <ul class="toc-footer" id="last-updated">
-        <li>Last updated: October 28, 2026</li>
+        <li>Last updated: December 8, 2026</li>
     </ul>
 </div>
 
@@ -185,7 +185,7 @@ projets vérifiés, anomalies, contributions en attente.</a>
         <h1 id="introduction">Introduction</h1>
 <p>API publique en lecture seule de l'Observatoire des ABC : projets ABC, communes, départements, régions, journal d'audit et statistiques. Données sous Licence Ouverte 2.0 (Etalab). Accès ouvert sans clé, 60 requêtes/min par IP.</p>
 <aside>
-    <strong>Base URL</strong>: <code>https://observatoire-abc.fr</code>
+    <strong>Base URL</strong>: <code>http://localhost:8000</code>
 </aside>
 <pre><code>## Réutilisation et crédit
 
@@ -233,7 +233,7 @@ ou `Accept: application/geo+json` (une feature par projet lié).</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/communes/architecto" \
+    --get "http://localhost:8000/api/v1/communes/56003?format=geojson" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json" \
     --data "{
@@ -244,8 +244,14 @@ ou `Accept: application/geo+json` (une feature par projet lié).</h2>
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/communes/architecto"
+    "http://localhost:8000/api/v1/communes/56003"
 );
+
+const params = {
+    "format": "geojson",
+};
+Object.keys(params)
+    .forEach(key =&gt; url.searchParams.append(key, params[key]));
 
 const headers = {
     "Content-Type": "application/json",
@@ -266,7 +272,7 @@ fetch(url, {
 
 <span id="example-responses-GETapi-v1-communes--code-">
             <blockquote>
-            <p>Example response (404):</p>
+            <p>Example response (200):</p>
         </blockquote>
                 <details class="annotation">
             <summary style="cursor: pointer;">
@@ -281,7 +287,85 @@ access-control-expose-headers: ETag, Cache-Control
  </code></pre></details>         <pre>
 
 <code class="language-json" style="max-height: 300px;">{
-    &quot;message&quot;: &quot;&quot;
+    &quot;data&quot;: {
+        &quot;code&quot;: &quot;56003&quot;,
+        &quot;libelle&quot;: &quot;Arradon&quot;,
+        &quot;departement&quot;: {
+            &quot;code&quot;: &quot;56&quot;,
+            &quot;label&quot;: &quot;Morbihan&quot;
+        },
+        &quot;region&quot;: {
+            &quot;label&quot;: &quot;Bretagne&quot;,
+            &quot;slug&quot;: &quot;bretagne&quot;
+        },
+        &quot;epcis&quot;: [
+            &quot;Communaut&eacute; d&#039;agglom&eacute;ration Golfe du Morbihan - Vannes Agglom&eacute;ration&quot;
+        ],
+        &quot;demographie&quot;: {
+            &quot;population&quot;: 5835,
+            &quot;surface_km2&quot;: 18.78,
+            &quot;densite&quot;: 310.7
+        },
+        &quot;n_projets&quot;: 3,
+        &quot;projets&quot;: [
+            {
+                &quot;projet_id&quot;: &quot;abc-d-arradon-arradon-2010&quot;,
+                &quot;nom&quot;: &quot;ABC d&#039;Arradon&quot;,
+                &quot;slug&quot;: &quot;abc-538&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;annee_debut&quot;: 2010,
+                &quot;source_label&quot;: &quot;Registre OFB (archives 2022)&quot;,
+                &quot;anomalie&quot;: false,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC (archives 2022) &mdash; OFB / Wayback Machine&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:26.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2020&quot;,
+                &quot;nom&quot;: &quot;Deuxi&egrave;me ABC du PNR Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;annee_debut&quot;: 2020,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;anomalie&quot;: false,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2021&quot;,
+                &quot;nom&quot;: &quot;Deuxi&egrave;me ABC du PNR Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;abc-597&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;annee_debut&quot;: 2021,
+                &quot;source_label&quot;: &quot;Registre OFB (archives 2022)&quot;,
+                &quot;anomalie&quot;: false,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC (archives 2022) &mdash; OFB / Wayback Machine&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:54.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            }
+        ],
+        &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+        &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:54.000000Z&quot;
+    }
 }</code>
  </pre>
     </span>
@@ -364,12 +448,25 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="code"                data-endpoint="GETapi-v1-communes--code-"
-               value="architecto"
+               value="56003"
                data-component="url">
     <br>
-<p>Code INSEE de la commune (ex. 56003). Example: <code>architecto</code></p>
+<p>Code INSEE de la commune (ex. 56003). Example: <code>56003</code></p>
             </div>
-                            <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
+                        <h4 class="fancy-heading-panel"><b>Query Parameters</b></h4>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="format"                data-endpoint="GETapi-v1-communes--code-"
+               value="geojson"
+               data-component="query">
+    <br>
+<p>Format de sortie : json ou geojson (une feature par projet lié). Example: <code>geojson</code></p>
+            </div>
+                        <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
         <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
 <small>string</small>&nbsp;
@@ -404,14 +501,14 @@ provenance de chaque projet.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/departements/architecto" \
+    --get "http://localhost:8000/api/v1/departements/56" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/departements/architecto"
+    "http://localhost:8000/api/v1/departements/56"
 );
 
 const headers = {
@@ -429,7 +526,7 @@ fetch(url, {
 
 <span id="example-responses-GETapi-v1-departements--code-">
             <blockquote>
-            <p>Example response (404):</p>
+            <p>Example response (200):</p>
         </blockquote>
                 <details class="annotation">
             <summary style="cursor: pointer;">
@@ -444,7 +541,944 @@ access-control-expose-headers: ETag, Cache-Control
  </code></pre></details>         <pre>
 
 <code class="language-json" style="max-height: 300px;">{
-    &quot;message&quot;: &quot;&quot;
+    &quot;data&quot;: {
+        &quot;code&quot;: &quot;56&quot;,
+        &quot;label&quot;: &quot;Morbihan&quot;,
+        &quot;regions&quot;: [
+            {
+                &quot;label&quot;: &quot;Bretagne&quot;,
+                &quot;slug&quot;: &quot;bretagne&quot;
+            }
+        ],
+        &quot;n_communes&quot;: 94,
+        &quot;n_projets&quot;: 25,
+        &quot;communes&quot;: [
+            {
+                &quot;code&quot;: &quot;56084&quot;,
+                &quot;libelle&quot;: &quot;Le H&eacute;zo&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56022&quot;,
+                &quot;libelle&quot;: &quot;Brandivy&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56184&quot;,
+                &quot;libelle&quot;: &quot;Questembert&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56021&quot;,
+                &quot;libelle&quot;: &quot;Brand&eacute;rion&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56091&quot;,
+                &quot;libelle&quot;: &quot;Josselin&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56214&quot;,
+                &quot;libelle&quot;: &quot;Saint-Gildas-de-Rhuys&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56078&quot;,
+                &quot;libelle&quot;: &quot;Guidel&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56255&quot;,
+                &quot;libelle&quot;: &quot;Treffl&eacute;an&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56062&quot;,
+                &quot;libelle&quot;: &quot;G&acirc;vres&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56167&quot;,
+                &quot;libelle&quot;: &quot;Plougoumelen&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56132&quot;,
+                &quot;libelle&quot;: &quot;Meucon&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56162&quot;,
+                &quot;libelle&quot;: &quot;Ploemeur&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56262&quot;,
+                &quot;libelle&quot;: &quot;Le Bono&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56087&quot;,
+                &quot;libelle&quot;: &quot;&Icirc;le-aux-Moines&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56008&quot;,
+                &quot;libelle&quot;: &quot;Baden&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56063&quot;,
+                &quot;libelle&quot;: &quot;Gestel&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56146&quot;,
+                &quot;libelle&quot;: &quot;Neulliac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56024&quot;,
+                &quot;libelle&quot;: &quot;Br&eacute;han&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56041&quot;,
+                &quot;libelle&quot;: &quot;Cl&eacute;gu&eacute;rec&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56047&quot;,
+                &quot;libelle&quot;: &quot;Cr&eacute;din&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56072&quot;,
+                &quot;libelle&quot;: &quot;Gueltas&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56076&quot;,
+                &quot;libelle&quot;: &quot;Guern&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56092&quot;,
+                &quot;libelle&quot;: &quot;Kerfourn&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56093&quot;,
+                &quot;libelle&quot;: &quot;Kergrist&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56125&quot;,
+                &quot;libelle&quot;: &quot;Malgu&eacute;nac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56178&quot;,
+                &quot;libelle&quot;: &quot;Pontivy&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56189&quot;,
+                &quot;libelle&quot;: &quot;Radenac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56190&quot;,
+                &quot;libelle&quot;: &quot;R&eacute;guiny&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56203&quot;,
+                &quot;libelle&quot;: &quot;Saint-Aignan&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56209&quot;,
+                &quot;libelle&quot;: &quot;Sainte-Brigitte&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56213&quot;,
+                &quot;libelle&quot;: &quot;Saint-G&eacute;rand-Croixanvec&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56215&quot;,
+                &quot;libelle&quot;: &quot;Saint-Gonnery&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56237&quot;,
+                &quot;libelle&quot;: &quot;Saint-Thuriau&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56242&quot;,
+                &quot;libelle&quot;: &quot;S&eacute;glien&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56246&quot;,
+                &quot;libelle&quot;: &quot;Le Sourn&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56245&quot;,
+                &quot;libelle&quot;: &quot;Silfiac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56003&quot;,
+                &quot;libelle&quot;: &quot;Arradon&quot;,
+                &quot;n&quot;: 3
+            },
+            {
+                &quot;code&quot;: &quot;56231&quot;,
+                &quot;libelle&quot;: &quot;Saint-Nolff&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56116&quot;,
+                &quot;libelle&quot;: &quot;Locmariaquer&quot;,
+                &quot;n&quot;: 3
+            },
+            {
+                &quot;code&quot;: &quot;56007&quot;,
+                &quot;libelle&quot;: &quot;Auray&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56252&quot;,
+                &quot;libelle&quot;: &quot;Le Tour-du-Parc&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56052&quot;,
+                &quot;libelle&quot;: &quot;Damgan&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56023&quot;,
+                &quot;libelle&quot;: &quot;Brech&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56243&quot;,
+                &quot;libelle&quot;: &quot;S&eacute;n&eacute;&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56205&quot;,
+                &quot;libelle&quot;: &quot;Saint-Armel&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56251&quot;,
+                &quot;libelle&quot;: &quot;Theix-Noyalo&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56240&quot;,
+                &quot;libelle&quot;: &quot;Sarzeau&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56233&quot;,
+                &quot;libelle&quot;: &quot;Saint-Philibert&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56005&quot;,
+                &quot;libelle&quot;: &quot;Arzon&quot;,
+                &quot;n&quot;: 2
+            },
+            {
+                &quot;code&quot;: &quot;56234&quot;,
+                &quot;libelle&quot;: &quot;Saint-Pierre-Quiberon&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56220&quot;,
+                &quot;libelle&quot;: &quot;Sainte-H&eacute;l&egrave;ne&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56222&quot;,
+                &quot;libelle&quot;: &quot;Saint-Jean-Br&eacute;velay&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56001&quot;,
+                &quot;libelle&quot;: &quot;Allaire&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56002&quot;,
+                &quot;libelle&quot;: &quot;Ambon&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56176&quot;,
+                &quot;libelle&quot;: &quot;Pluneret&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56004&quot;,
+                &quot;libelle&quot;: &quot;Arzal&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56164&quot;,
+                &quot;libelle&quot;: &quot;Ploeren&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56260&quot;,
+                &quot;libelle&quot;: &quot;Vannes&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56247&quot;,
+                &quot;libelle&quot;: &quot;Sulniac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56046&quot;,
+                &quot;libelle&quot;: &quot;Crach&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56109&quot;,
+                &quot;libelle&quot;: &quot;Lauzach&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56263&quot;,
+                &quot;libelle&quot;: &quot;Sainte-Anne-d&#039;Auray&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56206&quot;,
+                &quot;libelle&quot;: &quot;Saint-Av&eacute;&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56158&quot;,
+                &quot;libelle&quot;: &quot;Plescop&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56137&quot;,
+                &quot;libelle&quot;: &quot;Monterblanc&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56053&quot;,
+                &quot;libelle&quot;: &quot;Elven&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56015&quot;,
+                &quot;libelle&quot;: &quot;Berric&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56094&quot;,
+                &quot;libelle&quot;: &quot;Kervignac&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56179&quot;,
+                &quot;libelle&quot;: &quot;Pont-Scorff&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56043&quot;,
+                &quot;libelle&quot;: &quot;Concoret&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56069&quot;,
+                &quot;libelle&quot;: &quot;Groix&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56104&quot;,
+                &quot;libelle&quot;: &quot;Lanvaudan&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56088&quot;,
+                &quot;libelle&quot;: &quot;&Icirc;le-d&#039;Arz&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56040&quot;,
+                &quot;libelle&quot;: &quot;Cl&eacute;guer&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56166&quot;,
+                &quot;libelle&quot;: &quot;Plouay&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56118&quot;,
+                &quot;libelle&quot;: &quot;Locmiqu&eacute;lic&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56177&quot;,
+                &quot;libelle&quot;: &quot;Pluvigner&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56186&quot;,
+                &quot;libelle&quot;: &quot;Quiberon&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56106&quot;,
+                &quot;libelle&quot;: &quot;Larmor-Baden&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56089&quot;,
+                &quot;libelle&quot;: &quot;Inguiniel&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56188&quot;,
+                &quot;libelle&quot;: &quot;Quistinic&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56026&quot;,
+                &quot;libelle&quot;: &quot;Bubry&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56101&quot;,
+                &quot;libelle&quot;: &quot;Languidic&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56185&quot;,
+                &quot;libelle&quot;: &quot;Qu&eacute;ven&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56029&quot;,
+                &quot;libelle&quot;: &quot;Calan&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56098&quot;,
+                &quot;libelle&quot;: &quot;Lanester&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56193&quot;,
+                &quot;libelle&quot;: &quot;Riantec&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56090&quot;,
+                &quot;libelle&quot;: &quot;Inzinzac-Lochrist&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56107&quot;,
+                &quot;libelle&quot;: &quot;Larmor-Plage&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56036&quot;,
+                &quot;libelle&quot;: &quot;Caudan&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56121&quot;,
+                &quot;libelle&quot;: &quot;Lorient&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56083&quot;,
+                &quot;libelle&quot;: &quot;Hennebont&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56181&quot;,
+                &quot;libelle&quot;: &quot;Port-Louis&quot;,
+                &quot;n&quot;: 1
+            },
+            {
+                &quot;code&quot;: &quot;56259&quot;,
+                &quot;libelle&quot;: &quot;La Trinit&eacute;-Surzur&quot;,
+                &quot;n&quot;: 1
+            }
+        ],
+        &quot;projets&quot;: [
+            {
+                &quot;projet_id&quot;: &quot;abc-d-allaire-allaire-2023&quot;,
+                &quot;nom&quot;: &quot;ABC d&#039;Allaire&quot;,
+                &quot;slug&quot;: &quot;abc-412&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2023,
+                &quot;commune_principale&quot;: &quot;Allaire&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:52:38.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-d-arradon-arradon-2010&quot;,
+                &quot;nom&quot;: &quot;ABC d&#039;Arradon&quot;,
+                &quot;slug&quot;: &quot;abc-538&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2010,
+                &quot;commune_principale&quot;: &quot;Arradon&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB (archives 2022)&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC (archives 2022) &mdash; OFB / Wayback Machine&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:26.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-arzal-2022&quot;,
+                &quot;nom&quot;: &quot;ABC de Arzal&quot;,
+                &quot;slug&quot;: &quot;abc-de-arzal&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2022,
+                &quot;commune_principale&quot;: &quot;Arzal&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-brandivy-brandivy-2024&quot;,
+                &quot;nom&quot;: &quot;ABC de Brandivy&quot;,
+                &quot;slug&quot;: &quot;abc-de-brandivy&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2025,
+                &quot;commune_principale&quot;: &quot;Brandivy&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;verifie&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-22T14:32:01.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 1,
+                    &quot;statut_verification&quot;: &quot;verifie&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-biodiversite-sur-brandivy-commune-de-brandivy-2024&quot;,
+                &quot;nom&quot;: &quot;ABC biodiversit&eacute; sur Brandivy&quot;,
+                &quot;slug&quot;: &quot;abc-biodiversite-sur-brandivy&quot;,
+                &quot;statut_label&quot;: &quot;Va d&eacute;buter&quot;,
+                &quot;statut&quot;: &quot;a_venir&quot;,
+                &quot;annee_debut&quot;: null,
+                &quot;commune_principale&quot;: &quot;Brandivy&quot;,
+                &quot;source_label&quot;: &quot;Fonds vert 2024&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Fonds vert 2024&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:49.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-lorient-agglomeration-ca-lorient-agglomeration-2017&quot;,
+                &quot;nom&quot;: &quot;ABC de Lorient Agglom&eacute;ration&quot;,
+                &quot;slug&quot;: &quot;abc-de-lorient-agglomeration&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2017,
+                &quot;commune_principale&quot;: &quot;Brand&eacute;rion&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-concoret-concoret-2021&quot;,
+                &quot;nom&quot;: &quot;ABC de Concoret&quot;,
+                &quot;slug&quot;: &quot;abc-de-concoret&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2021,
+                &quot;commune_principale&quot;: &quot;Concoret&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-guidel-guidel-2016&quot;,
+                &quot;nom&quot;: &quot;ABC de Guidel&quot;,
+                &quot;slug&quot;: &quot;abc-de-guidel&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2016,
+                &quot;commune_principale&quot;: &quot;Guidel&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-josselin-josselin-2019&quot;,
+                &quot;nom&quot;: &quot;ABC de Josselin&quot;,
+                &quot;slug&quot;: &quot;abc-de-josselin&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2019,
+                &quot;commune_principale&quot;: &quot;Josselin&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-kervignac-kervignac-2024&quot;,
+                &quot;nom&quot;: &quot;ABC de Kervignac&quot;,
+                &quot;slug&quot;: &quot;abc-de-kervignac&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2024,
+                &quot;commune_principale&quot;: &quot;Kervignac&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;quatrieme-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2022&quot;,
+                &quot;nom&quot;: &quot;Quatri&egrave;me ABC du PNR Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;quatrieme-abc-du-pnr-golfe-du-morbihan&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2022,
+                &quot;commune_principale&quot;: &quot;Le H&eacute;zo&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-locmariaquer-locmariaquer-2010&quot;,
+                &quot;nom&quot;: &quot;ABC de Locmariaquer&quot;,
+                &quot;slug&quot;: &quot;abc-569&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2010,
+                &quot;commune_principale&quot;: &quot;Locmariaquer&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB (archives 2022)&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC (archives 2022) &mdash; OFB / Wayback Machine&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:40.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;premier-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2017&quot;,
+                &quot;nom&quot;: &quot;Premier ABC du PNR Golfe Du Morbihan&quot;,
+                &quot;slug&quot;: &quot;premier-abc-du-pnr-golfe-du-morbihan&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2017,
+                &quot;commune_principale&quot;: &quot;Meucon&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-pontivy-communaute-cc-pontivy-communaute-2024&quot;,
+                &quot;nom&quot;: &quot;ABC de Pontivy Communaut&eacute;&quot;,
+                &quot;slug&quot;: &quot;abc-de-pontivy-communaute&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2024,
+                &quot;commune_principale&quot;: &quot;Neulliac&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:37.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-plougoumelen-plougoumelen-2016&quot;,
+                &quot;nom&quot;: &quot;ABC de Plougoumelen&quot;,
+                &quot;slug&quot;: &quot;abc-de-plougoumelen&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2016,
+                &quot;commune_principale&quot;: &quot;Plougoumelen&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-pluvigner-pluvigner-2023&quot;,
+                &quot;nom&quot;: &quot;ABC de Pluvigner&quot;,
+                &quot;slug&quot;: &quot;abc-413&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2023,
+                &quot;commune_principale&quot;: &quot;Pluvigner&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:52:38.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-questembert-questembert-2024&quot;,
+                &quot;nom&quot;: &quot;ABC de Questembert&quot;,
+                &quot;slug&quot;: &quot;abc-de-questembert&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2024,
+                &quot;commune_principale&quot;: &quot;Questembert&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;atlas-de-la-biodiversite-communale-commune-de-questembert-2024&quot;,
+                &quot;nom&quot;: &quot;ATLAS DE LA BIODIVERSITE COMMUNALE&quot;,
+                &quot;slug&quot;: &quot;atlas-de-la-biodiversite-communale-2&quot;,
+                &quot;statut_label&quot;: &quot;Va d&eacute;buter&quot;,
+                &quot;statut&quot;: &quot;a_venir&quot;,
+                &quot;annee_debut&quot;: null,
+                &quot;commune_principale&quot;: &quot;Questembert&quot;,
+                &quot;source_label&quot;: &quot;Fonds vert 2024&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Fonds vert 2024&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:49.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-quiberon-quiberon-2023&quot;,
+                &quot;nom&quot;: &quot;ABC de Quiberon&quot;,
+                &quot;slug&quot;: &quot;abc-414&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2023,
+                &quot;commune_principale&quot;: &quot;Quiberon&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:52:38.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2020&quot;,
+                &quot;nom&quot;: &quot;Deuxi&egrave;me ABC du PNR Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2020,
+                &quot;commune_principale&quot;: &quot;Saint-Gildas-de-Rhuys&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-saint-jean-brevelay-saint-jean-brevelay-2018&quot;,
+                &quot;nom&quot;: &quot;ABC de Saint-Jean-Brevelay&quot;,
+                &quot;slug&quot;: &quot;abc-de-saint-jean-brevelay&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2018,
+                &quot;commune_principale&quot;: &quot;Saint-Jean-Br&eacute;velay&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;deuxieme-abc-du-pnr-golfe-du-morbihan-golfe-du-morbihan-2021&quot;,
+                &quot;nom&quot;: &quot;Deuxi&egrave;me ABC du PNR Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;abc-597&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2021,
+                &quot;commune_principale&quot;: &quot;Saint-Nolff&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB (archives 2022)&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC (archives 2022) &mdash; OFB / Wayback Machine&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:53:54.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-saint-pierre-de-quiberon-saint-pierre-quiberon-2022&quot;,
+                &quot;nom&quot;: &quot;ABC de Saint Pierre de Quiberon&quot;,
+                &quot;slug&quot;: &quot;abc-415&quot;,
+                &quot;statut_label&quot;: &quot;En cours&quot;,
+                &quot;statut&quot;: &quot;en_cours&quot;,
+                &quot;annee_debut&quot;: 2022,
+                &quot;commune_principale&quot;: &quot;Saint-Pierre-Quiberon&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:52:39.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;abc-de-sainte-helene-sainte-helene-2019&quot;,
+                &quot;nom&quot;: &quot;ABC de Sainte-H&eacute;l&egrave;ne&quot;,
+                &quot;slug&quot;: &quot;abc-de-sainte-helene&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2019,
+                &quot;commune_principale&quot;: &quot;Sainte-H&eacute;l&egrave;ne&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            },
+            {
+                &quot;projet_id&quot;: &quot;troisieme-abc-du-pnr-du-golfe-du-morbihan-golfe-du-morbihan-2021&quot;,
+                &quot;nom&quot;: &quot;Troisi&egrave;me ABC du PNR du Golfe du Morbihan&quot;,
+                &quot;slug&quot;: &quot;troisieme-abc-du-pnr-du-golfe-du-morbihan&quot;,
+                &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+                &quot;statut&quot;: &quot;termine&quot;,
+                &quot;annee_debut&quot;: 2021,
+                &quot;commune_principale&quot;: &quot;&Icirc;le-aux-Moines&quot;,
+                &quot;source_label&quot;: &quot;Registre OFB&quot;,
+                &quot;statut_verification&quot;: &quot;en_attente&quot;,
+                &quot;provenance&quot;: {
+                    &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+                    &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+                    &quot;derniere_mise_a_jour&quot;: &quot;2026-10-19T17:51:42.000000Z&quot;,
+                    &quot;enrichi_par_contributeurs&quot;: 0,
+                    &quot;statut_verification&quot;: &quot;en_attente&quot;
+                }
+            }
+        ],
+        &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+        &quot;derniere_mise_a_jour&quot;: &quot;2026-10-22T14:32:01.000000Z&quot;
+    }
 }</code>
  </pre>
     </span>
@@ -527,10 +1561,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="code"                data-endpoint="GETapi-v1-departements--code-"
-               value="architecto"
+               value="56"
                data-component="url">
     <br>
-<p>Code du département (ex. 56, 2a, 972). Example: <code>architecto</code></p>
+<p>Code du département (ex. 56, 2a, 972). Example: <code>56</code></p>
             </div>
                     </form>
 
@@ -554,7 +1588,7 @@ contributions sont créditées collectivement, jamais nominativement.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/journal" \
+    --get "http://localhost:8000/api/v1/journal?per_page=25&amp;format=json" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json" \
     --data "{
@@ -566,8 +1600,15 @@ contributions sont créditées collectivement, jamais nominativement.</h2>
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/journal"
+    "http://localhost:8000/api/v1/journal"
 );
+
+const params = {
+    "per_page": "25",
+    "format": "json",
+};
+Object.keys(params)
+    .forEach(key =&gt; url.searchParams.append(key, params[key]));
 
 const headers = {
     "Content-Type": "application/json",
@@ -606,21 +1647,21 @@ access-control-expose-headers: ETag, Cache-Control
 <code class="language-json" style="max-height: 300px;">{
     &quot;data&quot;: [
         {
-            &quot;date&quot;: &quot;2026-10-28 11:38:13&quot;,
-            &quot;label&quot;: &quot;Projet retir&eacute; de la carte&quot;,
+            &quot;date&quot;: &quot;2026-12-07 09:56:10&quot;,
+            &quot;label&quot;: &quot;Structure porteuse renseign&eacute;e (contribution publi&eacute;e)&quot;,
             &quot;detail&quot;: null,
-            &quot;auteur&quot;: &quot;un administrateur&quot;,
-            &quot;commune&quot;: null,
-            &quot;projet_nom&quot;: &quot;ABC d&#039;Amb&eacute;rieu-en-Bugey&quot;,
-            &quot;projet_slug&quot;: null,
-            &quot;projet_id&quot;: &quot;abc-d-amberieu-en-bugey-amberieu-en-bugey-2014&quot;
+            &quot;auteur&quot;: &quot;les contributeurs de l&#039;Observatoire des ABC&quot;,
+            &quot;commune&quot;: &quot;Angoulins + 27 autres&quot;,
+            &quot;projet_nom&quot;: &quot;ABC de la CA de La Rochelle&quot;,
+            &quot;projet_slug&quot;: &quot;abc-264&quot;,
+            &quot;projet_id&quot;: &quot;abc-de-la-ca-de-la-rochelle-2023&quot;
         }
     ],
     &quot;meta&quot;: {
         &quot;per_page&quot;: 1,
-        &quot;next_cursor&quot;: &quot;eyJjcmVhdGVkX2F0IjoiMjAyNi0xMC0yOCAxMTozODoxMyIsImlkIjoyODMsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0&quot;,
+        &quot;next_cursor&quot;: &quot;eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0wNyAwODo1NjoxMCIsImlkIjozMTUsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0&quot;,
         &quot;prev_cursor&quot;: null,
-        &quot;next_page_url&quot;: &quot;https://observatoire-abc.fr/api/v1/journal?cursor=eyJjcmVhdGVkX2F0IjoiMjAyNi0xMC0yOCAxMTozODoxMyIsImlkIjoyODMsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0&quot;,
+        &quot;next_page_url&quot;: &quot;http://localhost:8000/api/v1/journal?cursor=eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0wNyAwODo1NjoxMCIsImlkIjozMTUsIl9wb2ludHNUb05leHRJdGVtcyI6dHJ1ZX0&quot;,
         &quot;licence&quot;: &quot;Etalab-2.0&quot;
     }
 }</code>
@@ -697,7 +1738,32 @@ You can check the Dev Tools console for debugging information.</code></pre>
     <br>
 <p>Example: <code>application/json</code></p>
             </div>
-                                <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
+                            <h4 class="fancy-heading-panel"><b>Query Parameters</b></h4>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>per_page</code></b>&nbsp;&nbsp;
+<small>integer</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="number" style="display: none"
+               step="any"               name="per_page"                data-endpoint="GETapi-v1-journal"
+               value="25"
+               data-component="query">
+    <br>
+<p>Entrées par page, entre 1 et 100. Example: <code>25</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="format"                data-endpoint="GETapi-v1-journal"
+               value="json"
+               data-component="query">
+    <br>
+<p>Format de sortie : json uniquement. Example: <code>json</code></p>
+            </div>
+                        <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
         <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>per_page</code></b>&nbsp;&nbsp;
 <small>integer</small>&nbsp;
@@ -708,7 +1774,7 @@ You can check the Dev Tools console for debugging information.</code></pre>
                value="1"
                data-component="body">
     <br>
-<p>Must be at least 1. Must not be greater than 100. Example: <code>1</code></p>
+<p>La valeur de value doit être supérieure ou égale à 1. La valeur de value ne doit pas être supérieure à 100. Example: <code>1</code></p>
         </div>
                 <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
@@ -745,14 +1811,14 @@ MNHN et version de référence de chaque base.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/communes/12045/patrimoine" \
+    --get "http://localhost:8000/api/v1/communes/12045/patrimoine" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/communes/12045/patrimoine"
+    "http://localhost:8000/api/v1/communes/12045/patrimoine"
 );
 
 const headers = {
@@ -789,8 +1855,8 @@ access-control-expose-headers: ETag, Cache-Control
         &quot;present&quot;: true,
         &quot;versions&quot;: {
             &quot;znieff&quot;: &quot;extraction ZNIEFF INPN 2025 (ZIP de secours)&quot;,
-            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es APA-INPN &mdash; extraction juillet 2025&quot;,
-            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;
+            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;,
+            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es ENP-PatriNat &mdash; extraction octobre 2026&quot;
         },
         &quot;znieff&quot;: [
             {
@@ -938,14 +2004,14 @@ ayant un ABC), 100 par page.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/patrimoine/znieff?page=1" \
+    --get "http://localhost:8000/api/v1/patrimoine/znieff?page=1" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/patrimoine/znieff"
+    "http://localhost:8000/api/v1/patrimoine/znieff"
 );
 
 const params = {
@@ -1687,14 +2753,15 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;nb_communes_abc&quot;: 1
             }
         ],
-        &quot;total&quot;: 5414,
+        &quot;total&quot;: 5421,
         &quot;page&quot;: 1,
         &quot;par_page&quot;: 100,
         &quot;pages&quot;: 55,
+        &quot;q&quot;: null,
         &quot;versions&quot;: {
             &quot;znieff&quot;: &quot;extraction ZNIEFF INPN 2025 (ZIP de secours)&quot;,
-            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es APA-INPN &mdash; extraction juillet 2025&quot;,
-            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;
+            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;,
+            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es ENP-PatriNat &mdash; extraction octobre 2026&quot;
         },
         &quot;attribution&quot;: {
             &quot;source&quot;: &quot;Inventaire national du patrimoine naturel (INPN) &mdash; Mus&eacute;um national d&#039;Histoire naturelle&quot;,
@@ -1806,14 +2873,14 @@ espèces déterminantes (hors confidentielles), parent et enfants.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/patrimoine/znieff/730010131" \
+    --get "http://localhost:8000/api/v1/patrimoine/znieff/730010131" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/patrimoine/znieff/730010131"
+    "http://localhost:8000/api/v1/patrimoine/znieff/730010131"
 );
 
 const headers = {
@@ -1856,6 +2923,7 @@ access-control-expose-headers: ETag, Cache-Control
         &quot;texte_interet&quot;: null,
         &quot;texte_delimitation&quot;: &quot;&lt;p&gt;La ZNIEFF est compos&eacute;e de la vall&eacute;e du Viaur et de ses affluents. Le bassin versant du Viaur recouvre 61 communes aveyronnaises, 11 communes tarnaises et une commune du Tarn-et-Garonne, soit au total 73 communes. &Agrave; Tanus, le Viaur sort du d&eacute;partement de l&rsquo;Aveyron pour servir, durant une bonne partie de son cours, de limite entre les d&eacute;partements du Tarn et de l&rsquo;Aveyron. Quelques secteurs dans sa partie aval sont enti&egrave;rement inclus dans le d&eacute;partement du Tarn. Le Viaur, affluent rive gauche de l&rsquo;Aveyron, prend sa source au sud du puech del Pal sur la commune de V&eacute;zins-du-L&eacute;v&eacute;zou, &agrave; une altitude de 1 090 m. Il serpente d&rsquo;est en ouest &agrave; travers deux grandes r&eacute;gions naturelles que sont le L&eacute;v&eacute;zou et le S&eacute;gala. Apr&egrave;s un parcours de 163 km, il conflue avec l&rsquo;Aveyron au niveau de Saint-Martin-Lagu&eacute;pie (d&eacute;partement du Tarn) et Lagu&eacute;pie (d&eacute;partement du Tarn-et-Garonne) &agrave; une altitude de 150 m. La ZNIEFF abrite une flore et une faune remarquables et diversifi&eacute;es.&lt;/p&gt;&quot;,
         &quot;texte_bilan&quot;: null,
+        &quot;chapeau&quot;: &quot;La ZNIEFF de type 2 &laquo; Vall&eacute;e du Viaur et ses affluents &raquo; (identifiant national 730010131) est un grand ensemble naturel riche et peu modifi&eacute; qui s&#039;&eacute;tend sur 27&nbsp;587 ha, entre 147 et 1&nbsp;109 m d&#039;altitude. Elle recouvre 56 communes, dont 31 engag&eacute;es dans un Atlas de la biodiversit&eacute; communale : Bor-et-Bar, Boussac, Caban&egrave;s et 28 autres (d&eacute;partements : Aveyron, Tarn). L&#039;inventaire national justifie ce classement par 165 esp&egrave;ces d&eacute;terminantes, principalement chez les Phan&eacute;rogames, les Basidiomyc&egrave;tes et les Oiseaux.&quot;,
         &quot;communes&quot;: [
             {
                 &quot;code&quot;: &quot;12029&quot;,
@@ -1992,6 +3060,24 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Salamandra salamandra (Linnaeus, 1758)&quot;,
                     &quot;Triturus marmoratus (Latreille, 1800)&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Epidalea calamita (Laurenti, 1768)&quot;,
+                        &quot;cd_ref&quot;: 459628
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Rana dalmatina Fitzinger in Bonaparte, 1838&quot;,
+                        &quot;cd_ref&quot;: 310
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Salamandra salamandra (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 92
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Triturus marmoratus (Latreille, 1800)&quot;,
+                        &quot;cd_ref&quot;: 163
+                    }
+                ],
                 &quot;n&quot;: 4
             },
             {
@@ -2000,6 +3086,20 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Ascotremella faginea (Peck) Seaver&quot;,
                     &quot;Caloscypha fulgens (Pers. ex Fr.) Boudier&quot;,
                     &quot;Scutellinia scutellata (L. ex Fr.) Lambotte&quot;
+                ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Ascotremella faginea (Peck) Seaver&quot;,
+                        &quot;cd_ref&quot;: 45692
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Caloscypha fulgens (Pers. ex Fr.) Boudier&quot;,
+                        &quot;cd_ref&quot;: 45962
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Scutellinia scutellata (L. ex Fr.) Lambotte&quot;,
+                        &quot;cd_ref&quot;: 49863
+                    }
                 ],
                 &quot;n&quot;: 3
             },
@@ -2064,6 +3164,236 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Tephrocybe osmophora (E.-J. Gilbert) Bon&quot;,
                     &quot;Tricholoma joachimii Bon &amp; Riva&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Agaricus comtulus Fr.&quot;,
+                        &quot;cd_ref&quot;: 37953
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Albatrellus pes-caprae (Pers. : Fr.) Pouzar&quot;,
+                        &quot;cd_ref&quot;: 44370
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Arrhenia spathulata (Fr. : Fr.) Redhead&quot;,
+                        &quot;cd_ref&quot;: 33060
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Aureoboletus gentilis (Qu&eacute;let) Pouzar&quot;,
+                        &quot;cd_ref&quot;: 29336
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Boletus aemilii Barbier&quot;,
+                        &quot;cd_ref&quot;: 462694
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Boletus impolitus Fr.&quot;,
+                        &quot;cd_ref&quot;: 29403
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Boletus regius Krombholz&quot;,
+                        &quot;cd_ref&quot;: 29465
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Bovista paludosa L&eacute;veill&eacute;&quot;,
+                        &quot;cd_ref&quot;: 40205
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Clavulinopsis fusiformis (Sow. : Fr.) Corner&quot;,
+                        &quot;cd_ref&quot;: 40933
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Clitocybe fritilliformis (Lasch) Gillet&quot;,
+                        &quot;cd_ref&quot;: 31745
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Clitocybe trulliformis (Fr. : Fr.) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 31996
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius balteatocumatilis R. Henry ex P.D. Orton&quot;,
+                        &quot;cd_ref&quot;: 34101
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius balteatus (Fr.) Fr.&quot;,
+                        &quot;cd_ref&quot;: 34107
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius glaucopus (J.C. Sch. : Fr.) Fr.&quot;,
+                        &quot;cd_ref&quot;: 34989
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius humicola (Qu&eacute;let) R. Maire&quot;,
+                        &quot;cd_ref&quot;: 35054
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius lividoviolaceus R. Henry ex R. Henry&quot;,
+                        &quot;cd_ref&quot;: 35146
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius pseudosulphureus Henry ex Orton&quot;,
+                        &quot;cd_ref&quot;: 461347
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cortinarius turmalis Fr.&quot;,
+                        &quot;cd_ref&quot;: 34703
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cystoderma granulosum (Batsch : Fr.) Fayod&quot;,
+                        &quot;cd_ref&quot;: 38170
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Entoloma asprellum (Fr. : Fr.) Fayod&quot;,
+                        &quot;cd_ref&quot;: 33492
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Entoloma icterinum (Fr. : Fr.) Moser&quot;,
+                        &quot;cd_ref&quot;: 33845
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Entoloma mougeotii (Fr.) Hesler&quot;,
+                        &quot;cd_ref&quot;: 33765
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Galerina paludosa (Fr.) K&uuml;hner&quot;,
+                        &quot;cd_ref&quot;: 36023
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Galerina sphagnorum (Pers. : Fr.) K&uuml;hner&quot;,
+                        &quot;cd_ref&quot;: 36057
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Gomphus clavatus (Pers. : Fr.) S.F. Gray&quot;,
+                        &quot;cd_ref&quot;: 29941
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hericium erinaceum (Bulliard ex Fr.) Pers.&quot;,
+                        &quot;cd_ref&quot;: 461885
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hohenbuehelia tremula (J.C. Sch. : Fr.) Thorn &amp; Barron&quot;,
+                        &quot;cd_ref&quot;: 461941
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hydnellum concrescens (Pers.) Banker&quot;,
+                        &quot;cd_ref&quot;: 42751
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hygrocybe insipida (J.E. Lange ex Lundell) Moser&quot;,
+                        &quot;cd_ref&quot;: 30181
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hygrocybe lepida Arnolds&quot;,
+                        &quot;cd_ref&quot;: 30213
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hygrophorus marzuolus (Fr. : Fr.) Bresadola&quot;,
+                        &quot;cd_ref&quot;: 30435
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hygrophorus mesotephrus Berk. &amp; Br.&quot;,
+                        &quot;cd_ref&quot;: 30444
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hygrophorus pseudodiscoideus var. formosus Bon&quot;,
+                        &quot;cd_ref&quot;: 30479
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lactarius pergamenus (Swartz : Fr.) Fr.&quot;,
+                        &quot;cd_ref&quot;: 39383
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Omphalina pyxidata (Bull. : Fr.) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 32795
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Omphalina sphagnicola (Berk.) Moser&quot;,
+                        &quot;cd_ref&quot;: 462687
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Panellus ringens (Fr. : Fr.) Romagn.&quot;,
+                        &quot;cd_ref&quot;: 34328
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Pholiota henningsii (Bresadola) P.D. Orton&quot;,
+                        &quot;cd_ref&quot;: 37112
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Pholiota lubrica (Pers. : Fr.) Singer&quot;,
+                        &quot;cd_ref&quot;: 37124
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Phylloporus pelletieri (L&eacute;veill&eacute;) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 29896
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Pleurotus dryinus (Pers. : Fr.) Kummer&quot;,
+                        &quot;cd_ref&quot;: 34376
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Pleurotus ostreatus (Jacq. : Fr.) Kummer&quot;,
+                        &quot;cd_ref&quot;: 34488
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ramaria apiculata (Fr. : Fr.) Donk&quot;,
+                        &quot;cd_ref&quot;: 41000
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ramaria aurea (J.C. Sch.) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 41004
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ramaria flava (J.C. Sch. : Fr.) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 41035
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ramaria formosa (Pers. : Fr.) Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 41047
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Rhodocybe mundula (Lasch : Fr.) Singer&quot;,
+                        &quot;cd_ref&quot;: 32926
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Russula barlae Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 39624
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Russula cicatricata Romagn. ex Bon&quot;,
+                        &quot;cd_ref&quot;: 39656
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Russula melliolens Qu&eacute;let&quot;,
+                        &quot;cd_ref&quot;: 39909
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Russula silvestris (Singer) Reumaux&quot;,
+                        &quot;cd_ref&quot;: 39720
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Russula sororia (Fr.) Romell&quot;,
+                        &quot;cd_ref&quot;: 40061
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Sarcodontia setosa (Pers.) Donk&quot;,
+                        &quot;cd_ref&quot;: 44320
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Spongipellis pachyodon (Pers. : Fr.) Kotlaba &amp; Pouzar&quot;,
+                        &quot;cd_ref&quot;: 44568
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Strobilomyces floccopus (Vahl : Fr.) P. Karsten&quot;,
+                        &quot;cd_ref&quot;: 29679
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Tephrocybe osmophora (E.-J. Gilbert) Bon&quot;,
+                        &quot;cd_ref&quot;: 464123
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Tricholoma joachimii Bon &amp; Riva&quot;,
+                        &quot;cd_ref&quot;: 33274
+                    }
+                ],
                 &quot;n&quot;: 57
             },
             {
@@ -2073,6 +3403,20 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Sphagnum capillifolium (Ehrh.) Hedw.&quot;,
                     &quot;Sphagnum papillosum Lindb.&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Fissidens exilis Hedw.&quot;,
+                        &quot;cd_ref&quot;: 4375
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Sphagnum capillifolium (Ehrh.) Hedw.&quot;,
+                        &quot;cd_ref&quot;: 6728
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Sphagnum papillosum Lindb.&quot;,
+                        &quot;cd_ref&quot;: 6774
+                    }
+                ],
                 &quot;n&quot;: 3
             },
             {
@@ -2081,12 +3425,28 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Ampedus praeustus (Fabricius, 1792)&quot;,
                     &quot;Prostomis mandibularis (Fabricius, 1801)&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Ampedus praeustus (Fabricius, 1792)&quot;,
+                        &quot;cd_ref&quot;: 240358
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Prostomis mandibularis (Fabricius, 1801)&quot;,
+                        &quot;cd_ref&quot;: 244583
+                    }
+                ],
                 &quot;n&quot;: 2
             },
             {
                 &quot;groupe&quot;: &quot;Crustac&eacute;s&quot;,
                 &quot;noms&quot;: [
                     &quot;Austropotamobius pallipes (Lereboullet, 1858)&quot;
+                ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Austropotamobius pallipes (Lereboullet, 1858)&quot;,
+                        &quot;cd_ref&quot;: 18437
+                    }
                 ],
                 &quot;n&quot;: 1
             },
@@ -2097,6 +3457,24 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Martes martes (Linnaeus, 1758)&quot;,
                     &quot;Mustela erminea Linnaeus, 1758&quot;,
                     &quot;Mustela putorius Linnaeus, 1758&quot;
+                ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Lutra lutra (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 60630
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Martes martes (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 60658
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Mustela erminea Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 60686
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Mustela putorius Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 60731
+                    }
                 ],
                 &quot;n&quot;: 4
             },
@@ -2120,6 +3498,76 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Streptopelia turtur (Linnaeus, 1758)&quot;,
                     &quot;Tachybaptus ruficollis (Pallas, 1764)&quot;,
                     &quot;Upupa epops Linnaeus, 1758&quot;
+                ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Anthus pratensis (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 3726
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Athene noctua (Scopoli, 1769)&quot;,
+                        &quot;cd_ref&quot;: 3511
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Bubo bubo (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 3493
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Circaetus gallicus (Gmelin, 1788)&quot;,
+                        &quot;cd_ref&quot;: 2873
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Circus cyaneus (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 2881
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Dendrocopos medius (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 3619
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Falco peregrinus Tunstall, 1771&quot;,
+                        &quot;cd_ref&quot;: 2938
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lanius collurio Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 3807
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lanius excubitor Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 3814
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lanius senator Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 4460
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lullula arborea (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 3670
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Milvus milvus (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 2844
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Nycticorax nycticorax (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 2481
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Saxicola rubetra (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 4049
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Streptopelia turtur (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 3439
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Tachybaptus ruficollis (Pallas, 1764)&quot;,
+                        &quot;cd_ref&quot;: 977
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Upupa epops Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 3590
+                    }
                 ],
                 &quot;n&quot;: 17
             },
@@ -2185,6 +3633,240 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Valeriana dioica L., 1753&quot;,
                     &quot;Veratrum album L., 1753&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Aconitum lycoctonum L., 1753&quot;,
+                        &quot;cd_ref&quot;: 80034
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Adoxa moschatellina L., 1753&quot;,
+                        &quot;cd_ref&quot;: 80243
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Allium ericetorum Thore, 1803&quot;,
+                        &quot;cd_ref&quot;: 81369
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Arnica montana var. montana L., 1753&quot;,
+                        &quot;cd_ref&quot;: 131688
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Asarina procumbens Mill., 1768&quot;,
+                        &quot;cd_ref&quot;: 84229
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex binervis Sm., 1800&quot;,
+                        &quot;cd_ref&quot;: 88385
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex echinata Murray, 1770&quot;,
+                        &quot;cd_ref&quot;: 88489
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex lasiocarpa Ehrh., 1784&quot;,
+                        &quot;cd_ref&quot;: 88614
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex pulicaris L., 1753&quot;,
+                        &quot;cd_ref&quot;: 88802
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex rostrata Stokes, 1787&quot;,
+                        &quot;cd_ref&quot;: 88840
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex umbrosa Host, 1801&quot;,
+                        &quot;cd_ref&quot;: 88927
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex viridula subsp. brachyrrhyncha (Celak.) B.Schmid, 1983&quot;,
+                        &quot;cd_ref&quot;: 88624
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carex viridula var. elatior (Schltdl.) Crins, 1989&quot;,
+                        &quot;cd_ref&quot;: 88624
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Carlina acanthifolia subsp. cynara (Pourr. ex DC.) Arcang., 1882&quot;,
+                        &quot;cd_ref&quot;: 132840
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cirsium rivulare (Jacq.) All., 1789&quot;,
+                        &quot;cd_ref&quot;: 91398
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Crocus nudiflorus Sm., 1798&quot;,
+                        &quot;cd_ref&quot;: 93250
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Cytisus oromediterraneus Rivas Mart. &amp; al., 1984&quot;,
+                        &quot;cd_ref&quot;: 94145
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Dactylorhiza incarnata subsp. incarnata (L.) So&oacute;, 1962&quot;,
+                        &quot;cd_ref&quot;: 133675
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Dianthus deltoides subsp. deltoides L., 1753&quot;,
+                        &quot;cd_ref&quot;: 133835
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Drosera rotundifolia L., 1753&quot;,
+                        &quot;cd_ref&quot;: 95442
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Epipactis palustris (L.) Crantz, 1769&quot;,
+                        &quot;cd_ref&quot;: 96465
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Eriophorum latifolium Hoppe, 1800&quot;,
+                        &quot;cd_ref&quot;: 96852
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Eriophorum polystachion L., 1753&quot;,
+                        &quot;cd_ref&quot;: 96844
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Euphorbia angulata Jacq., 1789&quot;,
+                        &quot;cd_ref&quot;: 134360
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Festuca rivularis Boiss., 1838&quot;,
+                        &quot;cd_ref&quot;: 98506
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Gentiana pneumonanthe L., 1753&quot;,
+                        &quot;cd_ref&quot;: 99922
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Gentianella campestris (L.) B&ouml;rner, 1912&quot;,
+                        &quot;cd_ref&quot;: 99982
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Hypericum elodes L., 1759&quot;,
+                        &quot;cd_ref&quot;: 103272
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Impatiens noli-tangere L., 1753&quot;,
+                        &quot;cd_ref&quot;: 103553
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Isolepis setacea (L.) R.Br., 1810&quot;,
+                        &quot;cd_ref&quot;: 103898
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Juncus alpinoarticulatus Chaix, 1785&quot;,
+                        &quot;cd_ref&quot;: 104111
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Leucanthemum subglaucum De Laramb., 1861&quot;,
+                        &quot;cd_ref&quot;: 105814
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lobelia urens L., 1753&quot;,
+                        &quot;cd_ref&quot;: 106435
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Menyanthes trifoliata L., 1753&quot;,
+                        &quot;cd_ref&quot;: 108345
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Narcissus poeticus subsp. poeticus L., 1753&quot;,
+                        &quot;cd_ref&quot;: 137992
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Narthecium ossifragum (L.) Huds., 1762&quot;,
+                        &quot;cd_ref&quot;: 109372
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Pedicularis palustris L., 1753&quot;,
+                        &quot;cd_ref&quot;: 112590
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Phyteuma gallicum R.Schulz, 1904&quot;,
+                        &quot;cd_ref&quot;: 113376
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Polygonatum multiflorum (L.) All., 1785&quot;,
+                        &quot;cd_ref&quot;: 114611
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Polygonum bistorta L.&quot;,
+                        &quot;cd_ref&quot;: 86081
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Potamogeton polygonifolius Pourr., 1788&quot;,
+                        &quot;cd_ref&quot;: 115301
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Potentilla palustris (L.) Scop., 1771&quot;,
+                        &quot;cd_ref&quot;: 92217
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Quercus pyrenaica Willd., 1805&quot;,
+                        &quot;cd_ref&quot;: 116754
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ranunculus aconitifolius L., 1753&quot;,
+                        &quot;cd_ref&quot;: 116902
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ranunculus hederaceus L., 1753&quot;,
+                        &quot;cd_ref&quot;: 117056
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Rhynchospora alba (L.) Vahl, 1805&quot;,
+                        &quot;cd_ref&quot;: 117731
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Rumex longifolius DC., 1815&quot;,
+                        &quot;cd_ref&quot;: 119525
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Sanguisorba officinalis L., 1753&quot;,
+                        &quot;cd_ref&quot;: 120758
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Schoenus nigricans L., 1753&quot;,
+                        &quot;cd_ref&quot;: 121581
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Scilla lilio-hyacinthus L., 1753&quot;,
+                        &quot;cd_ref&quot;: 161784
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Serratula tinctoria subsp. monticola (Boreau) Berher, 1887&quot;,
+                        &quot;cd_ref&quot;: 141026
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Sibthorpia europaea L., 1753&quot;,
+                        &quot;cd_ref&quot;: 123179
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Simethis mattiazzii (Vand.) G.L&oacute;pez &amp; Jarvis, 1984&quot;,
+                        &quot;cd_ref&quot;: 123708
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Trichophorum cespitosum (L.) Hartm., 1849&quot;,
+                        &quot;cd_ref&quot;: 127193
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Ulex minor Roth, 1797&quot;,
+                        &quot;cd_ref&quot;: 128123
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Utricularia minor L., 1753&quot;,
+                        &quot;cd_ref&quot;: 128315
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Valeriana dioica L., 1753&quot;,
+                        &quot;cd_ref&quot;: 128394
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Veratrum album L., 1753&quot;,
+                        &quot;cd_ref&quot;: 128520
+                    }
+                ],
                 &quot;n&quot;: 58
             },
             {
@@ -2201,6 +3883,48 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Scardinius erythrophthalmus (Linnaeus, 1758)&quot;,
                     &quot;Tinca tinca (Linnaeus, 1758)&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Anguilla anguilla (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 66832
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Barbatula Linck, 1790&quot;,
+                        &quot;cd_ref&quot;: 189745
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Esox lucius Linnaeus, 1758&quot;,
+                        &quot;cd_ref&quot;: 67606
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Gobio Cuvier, 1816&quot;,
+                        &quot;cd_ref&quot;: 192866
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Lampetra planeri (Bloch, 1784)&quot;,
+                        &quot;cd_ref&quot;: 66333
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Leuciscus burdigalensis Valenciennes, 1844&quot;,
+                        &quot;cd_ref&quot;: 67292
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Parachondrostoma toxostoma (Vallot, 1837)&quot;,
+                        &quot;cd_ref&quot;: 458701
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Phoxinus phoxinus (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 67404
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Scardinius erythrophthalmus (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 67466
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Tinca tinca (Linnaeus, 1758)&quot;,
+                        &quot;cd_ref&quot;: 67478
+                    }
+                ],
                 &quot;n&quot;: 10
             },
             {
@@ -2211,6 +3935,24 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Equisetum fluviatile L., 1753&quot;,
                     &quot;Osmunda regalis L., 1753&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Asplenium foreziense Legrand, 1885&quot;,
+                        &quot;cd_ref&quot;: 84487
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Asplenium obovatum subsp. billotii (F.W.Schultz) O.Bol&ograve;s, Vigo, Massales &amp; Ninot, 1990&quot;,
+                        &quot;cd_ref&quot;: 131830
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Equisetum fluviatile L., 1753&quot;,
+                        &quot;cd_ref&quot;: 96519
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Osmunda regalis L., 1753&quot;,
+                        &quot;cd_ref&quot;: 111815
+                    }
+                ],
                 &quot;n&quot;: 4
             },
             {
@@ -2219,6 +3961,16 @@ access-control-expose-headers: ETag, Cache-Control
                     &quot;Podarcis liolepis (Boulenger, 1905)&quot;,
                     &quot;Zootoca vivipara (Lichtenstein, 1823)&quot;
                 ],
+                &quot;especes&quot;: [
+                    {
+                        &quot;nom&quot;: &quot;Podarcis liolepis (Boulenger, 1905)&quot;,
+                        &quot;cd_ref&quot;: 444444
+                    },
+                    {
+                        &quot;nom&quot;: &quot;Zootoca vivipara (Lichtenstein, 1823)&quot;,
+                        &quot;cd_ref&quot;: 79278
+                    }
+                ],
                 &quot;n&quot;: 2
             }
         ],
@@ -2226,8 +3978,8 @@ access-control-expose-headers: ETag, Cache-Control
         &quot;enfants&quot;: [],
         &quot;versions&quot;: {
             &quot;znieff&quot;: &quot;extraction ZNIEFF INPN 2025 (ZIP de secours)&quot;,
-            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es APA-INPN &mdash; extraction juillet 2025&quot;,
-            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;
+            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;,
+            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es ENP-PatriNat &mdash; extraction octobre 2026&quot;
         },
         &quot;attribution&quot;: {
             &quot;source&quot;: &quot;Inventaire national du patrimoine naturel (INPN) &mdash; Mus&eacute;um national d&#039;Histoire naturelle&quot;,
@@ -2339,14 +4091,14 @@ une commune ayant un ABC), 100 par page.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/patrimoine/natura?page=1" \
+    --get "http://localhost:8000/api/v1/patrimoine/natura?page=1" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/patrimoine/natura"
+    "http://localhost:8000/api/v1/patrimoine/natura"
 );
 
 const params = {
@@ -2988,14 +4740,15 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;nb_communes_abc&quot;: 17
             }
         ],
-        &quot;total&quot;: 749,
+        &quot;total&quot;: 750,
         &quot;page&quot;: 1,
         &quot;par_page&quot;: 100,
         &quot;pages&quot;: 8,
+        &quot;q&quot;: null,
         &quot;versions&quot;: {
             &quot;znieff&quot;: &quot;extraction ZNIEFF INPN 2025 (ZIP de secours)&quot;,
-            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es APA-INPN &mdash; extraction juillet 2025&quot;,
-            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;
+            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;,
+            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es ENP-PatriNat &mdash; extraction octobre 2026&quot;
         },
         &quot;attribution&quot;: {
             &quot;source&quot;: &quot;Inventaire national du patrimoine naturel (INPN) &mdash; Mus&eacute;um national d&#039;Histoire naturelle&quot;,
@@ -3108,14 +4861,14 @@ touche aucune commune ABC.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/patrimoine/natura/FR5310086" \
+    --get "http://localhost:8000/api/v1/patrimoine/natura/FR5310086" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/patrimoine/natura/FR5310086"
+    "http://localhost:8000/api/v1/patrimoine/natura/FR5310086"
 );
 
 const headers = {
@@ -3159,6 +4912,7 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;lien&quot;: &quot;http://natura2000.mnhn.fr/uploads/doc/PRODBIOTOP/1504_N2_02102013_PG_Docob_GOLFE56_app.pdf&quot;
             }
         ],
+        &quot;chapeau&quot;: &quot;Le site Natura 2000 &laquo; Golfe du Morbihan &raquo; (FR5310086) est une zone de protection sp&eacute;ciale (directive &laquo; Oiseaux &raquo;) du r&eacute;seau europ&eacute;en Natura 2000. Il recouvre 13 communes, dont 13 engag&eacute;es dans un Atlas de la biodiversit&eacute; communale : Arradon, Arzon, Baden et 10 autres (d&eacute;partement : Morbihan). Il mentionne &eacute;galement 80 esp&egrave;ces des directives, toutes oiseaux.&quot;,
         &quot;communes&quot;: [
             {
                 &quot;code&quot;: &quot;56003&quot;,
@@ -3223,7 +4977,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 4184
             },
             {
                 &quot;code_n2000&quot;: &quot;A168&quot;,
@@ -3232,7 +4987,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2616
             },
             {
                 &quot;code_n2000&quot;: &quot;A200&quot;,
@@ -3241,7 +4997,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 3388
             },
             {
                 &quot;code_n2000&quot;: &quot;A229&quot;,
@@ -3250,7 +5007,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 3571
             },
             {
                 &quot;code_n2000&quot;: &quot;A054&quot;,
@@ -3259,7 +5017,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 1973
             },
             {
                 &quot;code_n2000&quot;: &quot;A052&quot;,
@@ -3268,7 +5027,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 1958
             },
             {
                 &quot;code_n2000&quot;: &quot;A053&quot;,
@@ -3277,7 +5037,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 1966
             },
             {
                 &quot;code_n2000&quot;: &quot;A043&quot;,
@@ -3286,7 +5047,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2741
             },
             {
                 &quot;code_n2000&quot;: &quot;A773&quot;,
@@ -3295,7 +5057,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2504
             },
             {
                 &quot;code_n2000&quot;: &quot;A028&quot;,
@@ -3304,7 +5067,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 2506
             },
             {
                 &quot;code_n2000&quot;: &quot;A169&quot;,
@@ -3313,7 +5077,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3239
             },
             {
                 &quot;code_n2000&quot;: &quot;A059&quot;,
@@ -3322,7 +5087,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 1991
             },
             {
                 &quot;code_n2000&quot;: &quot;A061&quot;,
@@ -3331,7 +5097,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 1998
             },
             {
                 &quot;code_n2000&quot;: &quot;A062&quot;,
@@ -3340,7 +5107,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2001
             },
             {
                 &quot;code_n2000&quot;: &quot;A046&quot;,
@@ -3349,7 +5117,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2757
             },
             {
                 &quot;code_n2000&quot;: &quot;A045&quot;,
@@ -3358,7 +5127,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2750
             },
             {
                 &quot;code_n2000&quot;: &quot;A025&quot;,
@@ -3367,7 +5137,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2489
             },
             {
                 &quot;code_n2000&quot;: &quot;A067&quot;,
@@ -3376,7 +5147,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2808
             },
             {
                 &quot;code_n2000&quot;: &quot;A144&quot;,
@@ -3385,7 +5157,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3195
             },
             {
                 &quot;code_n2000&quot;: &quot;A149&quot;,
@@ -3394,7 +5167,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2911
             },
             {
                 &quot;code_n2000&quot;: &quot;A143&quot;,
@@ -3403,7 +5177,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3192
             },
             {
                 &quot;code_n2000&quot;: &quot;A861&quot;,
@@ -3412,7 +5187,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 814245
             },
             {
                 &quot;code_n2000&quot;: &quot;A137&quot;,
@@ -3421,7 +5197,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3140
             },
             {
                 &quot;code_n2000&quot;: &quot;A734&quot;,
@@ -3430,7 +5207,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 459627
             },
             {
                 &quot;code_n2000&quot;: &quot;A197&quot;,
@@ -3439,7 +5217,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 3371
             },
             {
                 &quot;code_n2000&quot;: &quot;A081&quot;,
@@ -3448,7 +5227,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 2878
             },
             {
                 &quot;code_n2000&quot;: &quot;A064&quot;,
@@ -3457,7 +5237,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2790
             },
             {
                 &quot;code_n2000&quot;: &quot;A480&quot;,
@@ -3466,7 +5247,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r&quot;
+                &quot;presences&quot;: &quot;r&quot;,
+                &quot;cd_ref&quot;: 4023
             },
             {
                 &quot;code_n2000&quot;: &quot;A036&quot;,
@@ -3475,7 +5257,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 2706
             },
             {
                 &quot;code_n2000&quot;: &quot;A026&quot;,
@@ -3484,7 +5267,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 2497
             },
             {
                 &quot;code_n2000&quot;: &quot;A103&quot;,
@@ -3493,7 +5277,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2938
             },
             {
                 &quot;code_n2000&quot;: &quot;A125&quot;,
@@ -3502,7 +5287,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 3070
             },
             {
                 &quot;code_n2000&quot;: &quot;A153&quot;,
@@ -3511,7 +5297,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2543
             },
             {
                 &quot;code_n2000&quot;: &quot;A123&quot;,
@@ -3520,7 +5307,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 3059
             },
             {
                 &quot;code_n2000&quot;: &quot;A002&quot;,
@@ -3529,7 +5317,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 956
             },
             {
                 &quot;code_n2000&quot;: &quot;A003&quot;,
@@ -3538,7 +5327,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 959
             },
             {
                 &quot;code_n2000&quot;: &quot;A001&quot;,
@@ -3547,7 +5337,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2411
             },
             {
                 &quot;code_n2000&quot;: &quot;A130&quot;,
@@ -3556,7 +5347,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3106
             },
             {
                 &quot;code_n2000&quot;: &quot;A131&quot;,
@@ -3565,7 +5357,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r&quot;
+                &quot;presences&quot;: &quot;c,r&quot;,
+                &quot;cd_ref&quot;: 3112
             },
             {
                 &quot;code_n2000&quot;: &quot;A014&quot;,
@@ -3574,7 +5367,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 2419
             },
             {
                 &quot;code_n2000&quot;: &quot;A184&quot;,
@@ -3583,7 +5377,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 3302
             },
             {
                 &quot;code_n2000&quot;: &quot;A182&quot;,
@@ -3592,7 +5387,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3293
             },
             {
                 &quot;code_n2000&quot;: &quot;A183&quot;,
@@ -3601,7 +5397,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 3297
             },
             {
                 &quot;code_n2000&quot;: &quot;A187&quot;,
@@ -3610,7 +5407,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 3311
             },
             {
                 &quot;code_n2000&quot;: &quot;A176&quot;,
@@ -3619,7 +5417,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 627745
             },
             {
                 &quot;code_n2000&quot;: &quot;A604&quot;,
@@ -3628,7 +5427,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 199374
             },
             {
                 &quot;code_n2000&quot;: &quot;A179&quot;,
@@ -3637,7 +5437,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 530157
             },
             {
                 &quot;code_n2000&quot;: &quot;A157&quot;,
@@ -3646,7 +5447,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2568
             },
             {
                 &quot;code_n2000&quot;: &quot;A156&quot;,
@@ -3655,7 +5457,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2563
             },
             {
                 &quot;code_n2000&quot;: &quot;A855&quot;,
@@ -3664,7 +5467,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 1952
             },
             {
                 &quot;code_n2000&quot;: &quot;A889&quot;,
@@ -3673,7 +5477,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 836203
             },
             {
                 &quot;code_n2000&quot;: &quot;A066&quot;,
@@ -3682,7 +5487,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2801
             },
             {
                 &quot;code_n2000&quot;: &quot;A069&quot;,
@@ -3691,7 +5497,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2816
             },
             {
                 &quot;code_n2000&quot;: &quot;A160&quot;,
@@ -3700,7 +5507,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2576
             },
             {
                 &quot;code_n2000&quot;: &quot;A158&quot;,
@@ -3709,7 +5517,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2571
             },
             {
                 &quot;code_n2000&quot;: &quot;A094&quot;,
@@ -3718,7 +5527,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2660
             },
             {
                 &quot;code_n2000&quot;: &quot;A018&quot;,
@@ -3727,7 +5537,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r&quot;
+                &quot;presences&quot;: &quot;r&quot;,
+                &quot;cd_ref&quot;: 2447
             },
             {
                 &quot;code_n2000&quot;: &quot;A017&quot;,
@@ -3736,7 +5547,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2440
             },
             {
                 &quot;code_n2000&quot;: &quot;A034&quot;,
@@ -3745,7 +5557,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2530
             },
             {
                 &quot;code_n2000&quot;: &quot;A140&quot;,
@@ -3754,7 +5567,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3161
             },
             {
                 &quot;code_n2000&quot;: &quot;A141&quot;,
@@ -3763,7 +5577,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3165
             },
             {
                 &quot;code_n2000&quot;: &quot;A007&quot;,
@@ -3772,7 +5587,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 971
             },
             {
                 &quot;code_n2000&quot;: &quot;A005&quot;,
@@ -3781,7 +5597,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 965
             },
             {
                 &quot;code_n2000&quot;: &quot;A008&quot;,
@@ -3790,7 +5607,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 974
             },
             {
                 &quot;code_n2000&quot;: &quot;A118&quot;,
@@ -3799,7 +5617,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 3036
             },
             {
                 &quot;code_n2000&quot;: &quot;A132&quot;,
@@ -3808,7 +5627,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 3116
             },
             {
                 &quot;code_n2000&quot;: &quot;A063&quot;,
@@ -3817,7 +5637,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 2005
             },
             {
                 &quot;code_n2000&quot;: &quot;A857&quot;,
@@ -3826,7 +5647,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 1972
             },
             {
                 &quot;code_n2000&quot;: &quot;A856&quot;,
@@ -3835,7 +5657,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r&quot;
+                &quot;presences&quot;: &quot;r&quot;,
+                &quot;cd_ref&quot;: 836222
             },
             {
                 &quot;code_n2000&quot;: &quot;A192&quot;,
@@ -3844,7 +5667,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 3364
             },
             {
                 &quot;code_n2000&quot;: &quot;A193&quot;,
@@ -3853,7 +5677,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r&quot;
+                &quot;presences&quot;: &quot;c,r&quot;,
+                &quot;cd_ref&quot;: 3343
             },
             {
                 &quot;code_n2000&quot;: &quot;A004&quot;,
@@ -3862,7 +5687,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;r,w&quot;
+                &quot;presences&quot;: &quot;r,w&quot;,
+                &quot;cd_ref&quot;: 977
             },
             {
                 &quot;code_n2000&quot;: &quot;A048&quot;,
@@ -3871,7 +5697,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 2767
             },
             {
                 &quot;code_n2000&quot;: &quot;A863&quot;,
@@ -3880,7 +5707,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: true,
                 &quot;annexe_1&quot;: true,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 3362
             },
             {
                 &quot;code_n2000&quot;: &quot;A161&quot;,
@@ -3889,7 +5717,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2584
             },
             {
                 &quot;code_n2000&quot;: &quot;A164&quot;,
@@ -3898,7 +5727,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,w&quot;
+                &quot;presences&quot;: &quot;c,w&quot;,
+                &quot;cd_ref&quot;: 2594
             },
             {
                 &quot;code_n2000&quot;: &quot;A165&quot;,
@@ -3907,7 +5737,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;w&quot;
+                &quot;presences&quot;: &quot;w&quot;,
+                &quot;cd_ref&quot;: 2603
             },
             {
                 &quot;code_n2000&quot;: &quot;A162&quot;,
@@ -3916,7 +5747,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 2586
             },
             {
                 &quot;code_n2000&quot;: &quot;A199&quot;,
@@ -3925,7 +5757,8 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c&quot;
+                &quot;presences&quot;: &quot;c&quot;,
+                &quot;cd_ref&quot;: 3379
             },
             {
                 &quot;code_n2000&quot;: &quot;A142&quot;,
@@ -3934,13 +5767,14 @@ access-control-expose-headers: ETag, Cache-Control
                 &quot;annexe_ii&quot;: false,
                 &quot;annexe_1&quot;: false,
                 &quot;prioritaire&quot;: false,
-                &quot;presences&quot;: &quot;c,r,w&quot;
+                &quot;presences&quot;: &quot;c,r,w&quot;,
+                &quot;cd_ref&quot;: 3187
             }
         ],
         &quot;versions&quot;: {
             &quot;znieff&quot;: &quot;extraction ZNIEFF INPN 2025 (ZIP de secours)&quot;,
-            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es APA-INPN &mdash; extraction juillet 2025&quot;,
-            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;
+            &quot;natura&quot;: &quot;Base Natura 2000 &mdash; d&eacute;cembre 2024&quot;,
+            &quot;aires&quot;: &quot;Inventaire des aires prot&eacute;g&eacute;es ENP-PatriNat &mdash; extraction octobre 2026&quot;
         },
         &quot;attribution&quot;: {
             &quot;source&quot;: &quot;Inventaire national du patrimoine naturel (INPN) &mdash; Mus&eacute;um national d&#039;Histoire naturelle&quot;,
@@ -4061,7 +5895,7 @@ Format GeoJSON avec <code>format=geojson</code> ou <code>Accept: application/geo
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/projets" \
+    --get "http://localhost:8000/api/v1/projets?statut=en_cours&amp;annee=2024&amp;code_insee=56003&amp;departement=56&amp;region=bretagne&amp;porteur=communaut%C3%A9+de+communes&amp;bbox=-4.55%2C47.95%2C-4.30%2C48.20&amp;per_page=25&amp;format=geojson" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json" \
     --data "{
@@ -4080,8 +5914,22 @@ Format GeoJSON avec <code>format=geojson</code> ou <code>Accept: application/geo
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/projets"
+    "http://localhost:8000/api/v1/projets"
 );
+
+const params = {
+    "statut": "en_cours",
+    "annee": "2024",
+    "code_insee": "56003",
+    "departement": "56",
+    "region": "bretagne",
+    "porteur": "communauté de communes",
+    "bbox": "-4.55,47.95,-4.30,48.20",
+    "per_page": "25",
+    "format": "geojson",
+};
+Object.keys(params)
+    .forEach(key =&gt; url.searchParams.append(key, params[key]));
 
 const headers = {
     "Content-Type": "application/json",
@@ -4125,10 +5973,10 @@ access-control-expose-headers: ETag, Cache-Control
  </code></pre></details>         <pre>
 
 <code class="language-json" style="max-height: 300px;">{
-    &quot;message&quot;: &quot;The annee field must be at least 1990. (and 2 more errors)&quot;,
+    &quot;message&quot;: &quot;La valeur de annee doit &ecirc;tre sup&eacute;rieure ou &eacute;gale &agrave; 1990. (and 2 more errors)&quot;,
     &quot;errors&quot;: {
         &quot;annee&quot;: [
-            &quot;The annee field must be at least 1990.&quot;
+            &quot;La valeur de annee doit &ecirc;tre sup&eacute;rieure ou &eacute;gale &agrave; 1990.&quot;
         ],
         &quot;code_insee&quot;: [
             &quot;Le filtre code_insee doit &ecirc;tre un code INSEE &agrave; 5 caract&egrave;res.&quot;
@@ -4211,7 +6059,116 @@ You can check the Dev Tools console for debugging information.</code></pre>
     <br>
 <p>Example: <code>application/json</code></p>
             </div>
-                                <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
+                            <h4 class="fancy-heading-panel"><b>Query Parameters</b></h4>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>statut</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="statut"                data-endpoint="GETapi-v1-projets"
+               value="en_cours"
+               data-component="query">
+    <br>
+<p>Filtre sur le statut affiché : a_venir, en_cours, termine ou inconnu. Example: <code>en_cours</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>annee</code></b>&nbsp;&nbsp;
+<small>integer</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="number" style="display: none"
+               step="any"               name="annee"                data-endpoint="GETapi-v1-projets"
+               value="2024"
+               data-component="query">
+    <br>
+<p>Année de début du projet (1990-2100). Example: <code>2024</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>code_insee</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="code_insee"                data-endpoint="GETapi-v1-projets"
+               value="56003"
+               data-component="query">
+    <br>
+<p>Code INSEE d'une commune couverte, 5 caractères. Example: <code>56003</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>departement</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="departement"                data-endpoint="GETapi-v1-projets"
+               value="56"
+               data-component="query">
+    <br>
+<p>Code du département (ex. 56, 2a, 972). Example: <code>56</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>region</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="region"                data-endpoint="GETapi-v1-projets"
+               value="bretagne"
+               data-component="query">
+    <br>
+<p>Région : slug, code INSEE ou libellé. Example: <code>bretagne</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>porteur</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="porteur"                data-endpoint="GETapi-v1-projets"
+               value="communauté de communes"
+               data-component="query">
+    <br>
+<p>Recherche partielle sur la structure porteuse. Example: <code>communauté de communes</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>bbox</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="bbox"                data-endpoint="GETapi-v1-projets"
+               value="-4.55,47.95,-4.30,48.20"
+               data-component="query">
+    <br>
+<p>Emprise « lon_min,lat_min,lon_max,lat_max » en WGS84. Example: <code>-4.55,47.95,-4.30,48.20</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>per_page</code></b>&nbsp;&nbsp;
+<small>integer</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="number" style="display: none"
+               step="any"               name="per_page"                data-endpoint="GETapi-v1-projets"
+               value="25"
+               data-component="query">
+    <br>
+<p>Résultats par page, entre 1 et 100. Example: <code>25</code></p>
+            </div>
+                                    <div style="padding-left: 28px; clear: unset;">
+                <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
+<small>string</small>&nbsp;
+<i>optional</i> &nbsp;
+ &nbsp;
+                <input type="text" style="display: none"
+                              name="format"                data-endpoint="GETapi-v1-projets"
+               value="geojson"
+               data-component="query">
+    <br>
+<p>Format de sortie : json ou geojson. Example: <code>geojson</code></p>
+            </div>
+                        <h4 class="fancy-heading-panel"><b>Body Parameters</b></h4>
         <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>statut</code></b>&nbsp;&nbsp;
 <small>string</small>&nbsp;
@@ -4236,7 +6193,7 @@ Must be one of:
                value="1"
                data-component="body">
     <br>
-<p>Must be at least 1990. Must not be greater than 2100. Example: <code>1</code></p>
+<p>La valeur de value doit être supérieure ou égale à 1990. La valeur de value ne doit pas être supérieure à 2100. Example: <code>1</code></p>
         </div>
                 <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>code_insee</code></b>&nbsp;&nbsp;
@@ -4272,7 +6229,7 @@ Must be one of:
                value="m"
                data-component="body">
     <br>
-<p>Must not be greater than 60 characters. Example: <code>m</code></p>
+<p>Le texte value ne doit pas dépasser 60 caractères. Example: <code>m</code></p>
         </div>
                 <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>porteur</code></b>&nbsp;&nbsp;
@@ -4284,7 +6241,7 @@ Must be one of:
                value="i"
                data-component="body">
     <br>
-<p>Must not be greater than 200 characters. Example: <code>i</code></p>
+<p>Le texte value ne doit pas dépasser 200 caractères. Example: <code>i</code></p>
         </div>
                 <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>bbox</code></b>&nbsp;&nbsp;
@@ -4308,7 +6265,7 @@ Must be one of:
                value="3"
                data-component="body">
     <br>
-<p>Must be at least 1. Must not be greater than 100. Example: <code>3</code></p>
+<p>La valeur de value doit être supérieure ou égale à 1. La valeur de value ne doit pas être supérieure à 100. Example: <code>3</code></p>
         </div>
                 <div style=" padding-left: 28px;  clear: unset;">
             <b style="line-height: 2;"><code>format</code></b>&nbsp;&nbsp;
@@ -4340,14 +6297,14 @@ historique complet (auteurs crédités collectivement), provenance.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/projets/architecto" \
+    --get "http://localhost:8000/api/v1/projets/abc-albi-albi-2017" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/projets/architecto"
+    "http://localhost:8000/api/v1/projets/abc-albi-albi-2017"
 );
 
 const headers = {
@@ -4365,7 +6322,7 @@ fetch(url, {
 
 <span id="example-responses-GETapi-v1-projets--id-">
             <blockquote>
-            <p>Example response (404):</p>
+            <p>Example response (200):</p>
         </blockquote>
                 <details class="annotation">
             <summary style="cursor: pointer;">
@@ -4380,7 +6337,96 @@ access-control-expose-headers: ETag, Cache-Control
  </code></pre></details>         <pre>
 
 <code class="language-json" style="max-height: 300px;">{
-    &quot;message&quot;: &quot;Projet introuvable.&quot;
+    &quot;data&quot;: {
+        &quot;id&quot;: &quot;abc-albi-albi-2017&quot;,
+        &quot;nom&quot;: &quot;ABC Albi&quot;,
+        &quot;slug&quot;: &quot;abc-albi&quot;,
+        &quot;structure_porteuse&quot;: &quot;Albi&quot;,
+        &quot;type_de_structure_porteuse&quot;: &quot;Commune&quot;,
+        &quot;annee_debut&quot;: 2015,
+        &quot;annee_fin&quot;: 2017,
+        &quot;statut&quot;: &quot;termine&quot;,
+        &quot;statut_label&quot;: &quot;Termin&eacute;&quot;,
+        &quot;statut_verifie&quot;: false,
+        &quot;source&quot;: &quot;data.gouv&quot;,
+        &quot;source_label&quot;: &quot;Registre OFB&quot;,
+        &quot;contributeur&quot;: null,
+        &quot;contributeurs&quot;: [
+            &quot;un contributeur anonyme&quot;
+        ],
+        &quot;url_page&quot;: null,
+        &quot;ami_ofb&quot;: null,
+        &quot;potentiellement_termine&quot;: false,
+        &quot;potentiellement_en_cours&quot;: false,
+        &quot;estime_termine&quot;: false,
+        &quot;donnees_2022&quot;: false,
+        &quot;description&quot;: null,
+        &quot;verification&quot;: {
+            &quot;etat&quot;: &quot;confirme_date&quot;,
+            &quot;label&quot;: &quot;✓ V&eacute;rifi&eacute; : Date confirm&eacute;e&quot;,
+            &quot;note&quot;: &quot;Dates confirm&eacute;es : 2015&ndash;2017 &mdash; Source : https://observatoire-abc.fr&quot;,
+            &quot;lien&quot;: null,
+            &quot;verifieLe&quot;: &quot;2026-12-03 13:47:47&quot;
+        },
+        &quot;communes&quot;: [
+            {
+                &quot;code&quot;: &quot;81004&quot;,
+                &quot;libelle&quot;: &quot;Albi&quot;,
+                &quot;departement_code&quot;: &quot;81&quot;,
+                &quot;departement_label&quot;: &quot;Tarn&quot;,
+                &quot;region_label&quot;: &quot;Occitanie&quot;,
+                &quot;region_slug&quot;: &quot;occitanie&quot;,
+                &quot;anomalie&quot;: false,
+                &quot;lat&quot;: 43.929,
+                &quot;lon&quot;: 2.1323
+            }
+        ],
+        &quot;communes_anomalies&quot;: 0,
+        &quot;demographie&quot;: {
+            &quot;population_totale&quot;: 51290,
+            &quot;communes_avec_donnees&quot;: 1,
+            &quot;mono_commune&quot;: true,
+            &quot;superficie_km2&quot;: 44.95,
+            &quot;densite&quot;: 1141
+        },
+        &quot;voisinage_km&quot;: 15,
+        &quot;voisins&quot;: [
+            {
+                &quot;projet_id&quot;: &quot;abc-du-carmausin-segala-cc-carmausin-segala-2024&quot;,
+                &quot;nom&quot;: &quot;ABC du Carmausin-S&eacute;gala&quot;,
+                &quot;slug&quot;: &quot;abc-491&quot;,
+                &quot;commune&quot;: &quot;Cagnac-les-Mines&quot;,
+                &quot;code&quot;: &quot;81048&quot;,
+                &quot;distance_km&quot;: 5.9
+            }
+        ],
+        &quot;pnrs&quot;: [],
+        &quot;region_label&quot;: &quot;Occitanie&quot;,
+        &quot;region_slug&quot;: &quot;occitanie&quot;,
+        &quot;departement&quot;: {
+            &quot;code&quot;: &quot;81&quot;,
+            &quot;label&quot;: &quot;Tarn&quot;
+        },
+        &quot;historique&quot;: [
+            {
+                &quot;date&quot;: &quot;2026-12-03 13:47:47&quot;,
+                &quot;label&quot;: &quot;Dates corrig&eacute;es (contribution publi&eacute;e)&quot;,
+                &quot;detail&quot;: &quot;en attente de v&eacute;rification &rarr; dates confirm&eacute;es ; 2017-0 &rarr; 2015-2017&quot;,
+                &quot;auteur&quot;: &quot;les contributeurs de l&#039;Observatoire des ABC&quot;,
+                &quot;commune&quot;: null,
+                &quot;projet_nom&quot;: null,
+                &quot;projet_slug&quot;: null
+            }
+        ],
+        &quot;statut_verification&quot;: &quot;verifie&quot;,
+        &quot;provenance&quot;: {
+            &quot;source_origine&quot;: &quot;Registre national des ABC &mdash; OFB / data.gouv.fr&quot;,
+            &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+            &quot;derniere_mise_a_jour&quot;: &quot;2026-12-03T12:47:47.000000Z&quot;,
+            &quot;enrichi_par_contributeurs&quot;: 1,
+            &quot;statut_verification&quot;: &quot;verifie&quot;
+        }
+    }
 }</code>
  </pre>
     </span>
@@ -4463,10 +6509,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="id"                data-endpoint="GETapi-v1-projets--id-"
-               value="architecto"
+               value="abc-albi-albi-2017"
                data-component="url">
     <br>
-<p>Identifiant du projet (ex. abc-albi-albi-2017). Example: <code>architecto</code></p>
+<p>Identifiant du projet (ex. abc-albi-albi-2017). Example: <code>abc-albi-albi-2017</code></p>
             </div>
                     </form>
 
@@ -4487,14 +6533,14 @@ You can check the Dev Tools console for debugging information.</code></pre>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/regions/architecto" \
+    --get "http://localhost:8000/api/v1/regions/bretagne" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/regions/architecto"
+    "http://localhost:8000/api/v1/regions/bretagne"
 );
 
 const headers = {
@@ -4512,14 +6558,14 @@ fetch(url, {
 
 <span id="example-responses-GETapi-v1-regions--code-">
             <blockquote>
-            <p>Example response (404):</p>
+            <p>Example response (200):</p>
         </blockquote>
                 <details class="annotation">
             <summary style="cursor: pointer;">
                 <small onclick="textContent = parentElement.parentElement.open ? 'Show headers' : 'Hide headers'">Show headers</small>
             </summary>
-            <pre><code class="language-http">cache-control: max-age=3600, public
-content-type: application/json
+            <pre><code class="language-http">content-type: application/json
+cache-control: max-age=3600, public
 x-ratelimit-limit: 60
 x-ratelimit-remaining: 59
 access-control-allow-origin: *
@@ -4527,7 +6573,37 @@ access-control-expose-headers: ETag, Cache-Control
  </code></pre></details>         <pre>
 
 <code class="language-json" style="max-height: 300px;">{
-    &quot;message&quot;: &quot;&quot;
+    &quot;data&quot;: {
+        &quot;label&quot;: &quot;Bretagne&quot;,
+        &quot;slug&quot;: &quot;bretagne&quot;,
+        &quot;n_departements&quot;: 4,
+        &quot;n_projets&quot;: 72,
+        &quot;n_communes&quot;: 373,
+        &quot;departements&quot;: [
+            {
+                &quot;code&quot;: &quot;22&quot;,
+                &quot;label&quot;: &quot;C&ocirc;tes-d&#039;Armor&quot;,
+                &quot;n&quot;: 15
+            },
+            {
+                &quot;code&quot;: &quot;29&quot;,
+                &quot;label&quot;: &quot;Finist&egrave;re&quot;,
+                &quot;n&quot;: 18
+            },
+            {
+                &quot;code&quot;: &quot;35&quot;,
+                &quot;label&quot;: &quot;Ille-et-Vilaine&quot;,
+                &quot;n&quot;: 19
+            },
+            {
+                &quot;code&quot;: &quot;56&quot;,
+                &quot;label&quot;: &quot;Morbihan&quot;,
+                &quot;n&quot;: 22
+            }
+        ],
+        &quot;licence&quot;: &quot;Etalab-2.0&quot;,
+        &quot;derniere_mise_a_jour&quot;: &quot;2026-12-06T14:46:45.000000Z&quot;
+    }
 }</code>
  </pre>
     </span>
@@ -4610,10 +6686,10 @@ You can check the Dev Tools console for debugging information.</code></pre>
  &nbsp;
                 <input type="text" style="display: none"
                               name="code"                data-endpoint="GETapi-v1-regions--code-"
-               value="architecto"
+               value="bretagne"
                data-component="url">
     <br>
-<p>Slug (ex. bretagne), code INSEE (ex. 53) ou libellé (ex. Bretagne). Example: <code>architecto</code></p>
+<p>Slug (ex. bretagne), code INSEE (ex. 53) ou libellé (ex. Bretagne). Example: <code>bretagne</code></p>
             </div>
                     </form>
 
@@ -4635,14 +6711,14 @@ projets vérifiés, anomalies, contributions en attente.</h2>
 
 <div class="bash-example">
     <pre><code class="language-bash">curl --request GET \
-    --get "https://observatoire-abc.fr/api/v1/stats" \
+    --get "http://localhost:8000/api/v1/stats" \
     --header "Content-Type: application/json" \
     --header "Accept: application/json"</code></pre></div>
 
 
 <div class="javascript-example">
     <pre><code class="language-javascript">const url = new URL(
-    "https://observatoire-abc.fr/api/v1/stats"
+    "http://localhost:8000/api/v1/stats"
 );
 
 const headers = {
@@ -4666,8 +6742,8 @@ fetch(url, {
             <summary style="cursor: pointer;">
                 <small onclick="textContent = parentElement.parentElement.open ? 'Show headers' : 'Hide headers'">Show headers</small>
             </summary>
-            <pre><code class="language-http">cache-control: max-age=3600, public
-content-type: application/json
+            <pre><code class="language-http">content-type: application/json
+cache-control: max-age=3600, public
 x-ratelimit-limit: 60
 x-ratelimit-remaining: 59
 access-control-allow-origin: *
@@ -4685,11 +6761,11 @@ access-control-expose-headers: ETag, Cache-Control
         &quot;stats&quot;: [
             {
                 &quot;statut&quot;: &quot;a_venir&quot;,
-                &quot;n&quot;: 161
+                &quot;n&quot;: 158
             },
             {
                 &quot;statut&quot;: &quot;en_cours&quot;,
-                &quot;n&quot;: 329
+                &quot;n&quot;: 331
             },
             {
                 &quot;statut&quot;: &quot;inconnu&quot;,
@@ -4697,21 +6773,21 @@ access-control-expose-headers: ETag, Cache-Control
             },
             {
                 &quot;statut&quot;: &quot;termine&quot;,
-                &quot;n&quot;: 717
+                &quot;n&quot;: 720
             }
         ],
-        &quot;countProjets&quot;: 1208,
-        &quot;countCommunes&quot;: 4925,
+        &quot;countProjets&quot;: 1210,
+        &quot;countCommunes&quot;: 4927,
         &quot;countPotentiellementTermines&quot;: 237,
         &quot;countPotentiellementEnCours&quot;: 81,
         &quot;countDonnees2022&quot;: 38,
         &quot;countEstimes&quot;: 246,
-        &quot;countVerifies&quot;: 7,
+        &quot;countVerifies&quot;: 12,
         &quot;countAnomalies&quot;: 0,
         &quot;countNonLocalises&quot;: 0,
-        &quot;countContributionsEnAttente&quot;: 0,
+        &quot;countContributions7j&quot;: 19,
         &quot;licence&quot;: &quot;Etalab-2.0&quot;,
-        &quot;derniere_mise_a_jour&quot;: &quot;2026-10-28T10:46:08.000000Z&quot;
+        &quot;derniere_mise_a_jour&quot;: &quot;2026-12-07T08:56:10.000000Z&quot;
     }
 }</code>
  </pre>

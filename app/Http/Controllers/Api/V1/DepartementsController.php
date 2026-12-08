@@ -15,7 +15,7 @@ class DepartementsController extends Controller
      *
      * @group Départements
      *
-     * @urlParam code string required Code du département (ex. 56, 2a, 972).
+     * @urlParam code string required Code du département (ex. 56, 2a, 972). Example: 56
      */
     public function show(string $code): JsonResponse
     {

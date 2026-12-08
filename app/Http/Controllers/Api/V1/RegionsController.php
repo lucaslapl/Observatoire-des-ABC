@@ -14,7 +14,7 @@ class RegionsController extends Controller
      *
      * @group Régions
      *
-     * @urlParam code string required Slug (ex. bretagne), code INSEE (ex. 53) ou libellé (ex. Bretagne).
+     * @urlParam code string required Slug (ex. bretagne), code INSEE (ex. 53) ou libellé (ex. Bretagne). Example: bretagne
      */
     public function show(string $code): JsonResponse
     {

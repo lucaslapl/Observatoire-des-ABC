@@ -17,7 +17,9 @@ class CommunesController extends Controller
      *
      * @group Communes
      *
-     * @urlParam code string required Code INSEE de la commune (ex. 56003).
+     * @urlParam code string required Code INSEE de la commune (ex. 56003). Example: 56003
+     *
+     * @queryParam format string Format de sortie : json ou geojson (une feature par projet lié). Example: geojson
      */
     public function show(Request $request, string $code): JsonResponse
     {

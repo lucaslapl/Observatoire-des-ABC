@@ -16,6 +16,9 @@ class JournalController extends Controller
      * d'abord), paginé par curseur. Les auteurs sont anonymisés : les
      * contributions sont créditées collectivement, jamais nominativement.
      *
+     * @queryParam per_page int Entrées par page, entre 1 et 100. Example: 25
+     * @queryParam format string Format de sortie : json uniquement. Example: json
+     *
      * @group Journal
      */
     public function index(Request $request): JsonResponse
