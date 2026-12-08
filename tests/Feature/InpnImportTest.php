@@ -106,13 +106,14 @@ class InpnImportTest extends TestCase
         $this->assertSame(2, $counts['especes']);
 
         $zps = $this->dbRow('inpn_natura_sites', ['sitecode' => 'FR8212001']);
-        $this->assertSame("DUNES DE L'AUTHIE", $zps->nom);
+        // Nom officiel biotop.site_name prioritaire sur desigr.des_site
+        $this->assertSame("Dunes de l'Authie", $zps->nom);
         $this->assertSame('ZPS', $zps->type_site);
         $this->assertSame('07/2024', $zps->date_dern_modif);
 
-        // Site sans nom dans desigr : null assumé (référentiel incomplet)
+        // Site absent de biotop : repli sur le nom de l'acte (desigr.des_site)
         $sic = $this->dbRow('inpn_natura_sites', ['sitecode' => 'FR1100795']);
-        $this->assertNull($sic->nom);
+        $this->assertSame('SITE SIC DE TEST', $sic->nom);
         $this->assertSame('SIC', $sic->type_site);
 
         // Lien commune : statut=false exclu, code invalide exclu
@@ -262,9 +263,16 @@ class InpnImportTest extends TestCase
             .'"FR8212001";"I098FR8212001";"25000";"IGN";;"true";"28";"07/2024";"25000";"ZPS"'."\n"
             .'"FR1100795";"I098FR1100795";"25000";"IGN";;"true";"29";"07/2024";"25000";"SIC"'."\n");
 
+        // Nom officiel du site (biotop.site_name) : prioritaire sur desigr.
+        file_put_contents($dir.'/biotop.csv.csv',
+            '"type";"sitecode";"site_name"'."\n"
+            .'"B";"FR8212001";"Dunes de l\'Authie"'."\n");
+
         file_put_contents($dir.'/desigr.csv.csv',
             '"sitecode";"cd_mpro";"des_site";"overlap";"overlap_p";"pk_desigr";"fpk_natura";"date_modif";"date_crea";"nm_spn";"date_base"'."\n"
-            .'"FR8212001";"11";"DUNES DE L\'AUTHIE";"+";"1";"18034";"8673";;;"FR1100002";"2022-12-13"'."\n");
+            .'"FR8212001";"11";"DUNES DE L\'AUTHIE (ACTE)";"+";"1";"18034";"8673";;;"FR1100002";"2022-12-13"'."\n"
+            // FR1100795 absent de biotop : repli sur des_site
+            .'"FR1100795";"38";"SITE SIC DE TEST";"+";"1";"18035";"8674";;;"FR1100003";"2022-12-13"'."\n");
 
         file_put_contents($dir.'/regcode.csv.csv',
             '"sitecode";"cd_insee";"pk_regcode";"fpk_natura";"date_modif";"date_crea";"statut";"date_base";"area_intersect";"cover_intersect";"lb_intersect";"cd_sig";"source"'."\n"

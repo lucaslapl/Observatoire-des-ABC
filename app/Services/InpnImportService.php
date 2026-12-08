@@ -210,14 +210,21 @@ class InpnImportService
 
         DB::table('inpn_natura_sites')->delete(); // cascade communes/habitats/especes
 
-        // Noms des sites : présents uniquement dans desigr (des_site).
+        // Noms des sites : nom officiel du site (biotop.site_name, repris par
+        // znieff.fr et la fiche INPN), repli sur le nom de l'acte de
+        // désignation (desigr.des_site) quand biotop est absent ou vide.
         $noms = [];
-        if (is_file($dir.'/NATURA_BDD_122024/desigr.csv.csv')) {
-            foreach ($this->csv->iterate($dir.'/NATURA_BDD_122024/desigr.csv.csv') as $rec) {
+        foreach (['biotop.csv.csv' => 'site_name', 'desigr.csv.csv' => 'des_site'] as $file => $field) {
+            $path = $dir.'/NATURA_BDD_122024/'.$file;
+            if (! is_file($path)) {
+                continue;
+            }
+            foreach ($this->csv->iterate($path) as $rec) {
                 $rec = $this->lower($rec);
                 $sitecode = $rec['sitecode'] ?? '';
-                if ($sitecode !== '' && ! isset($noms[$sitecode])) {
-                    $noms[$sitecode] = $this->nullIfEmpty($rec['des_site'] ?? null);
+                $nom = $this->nullIfEmpty($rec[$field] ?? null);
+                if ($sitecode !== '' && $nom !== null && ! isset($noms[$sitecode])) {
+                    $noms[$sitecode] = $nom;
                 }
             }
         }
