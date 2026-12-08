@@ -161,6 +161,41 @@ class CommuneContourServiceTest extends TestCase
         $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
     }
 
+    public function test_commande_abc_contours_avec_purge_recupere_les_outremer_incoherents_depuis_api(): void
+    {
+        Projet::create([
+            'id' => 'abc-contours-purge',
+            'nom' => 'ABC Contours Purge',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        Commune::create([
+            'projet_id' => 'abc-contours-purge',
+            'code_geographique' => '97306',
+            'libelle_geographique' => 'Mana',
+        ]);
+        GeoCache::create([
+            'code_geographique' => '97306',
+            'lon' => -53.68,
+            'lat' => 5.0,
+            'contour' => $this->geometryMetro(), // artefact Admin Express en cache
+        ]);
+        Http::fake([
+            'geo.api.gouv.fr/communes/97306*' => Http::response([
+                'type' => 'Feature',
+                'geometry' => $this->geometryGuyane(),
+                'properties' => ['code' => '97306', 'nom' => 'Mana'],
+            ]),
+        ]);
+
+        $this->artisan('abc:contours', ['--purge-incoherents' => true])->assertSuccessful();
+
+        // Le contour métro a été purgé puis re-fetché depuis l'API (Guyane).
+        $contour = GeoCache::find('97306')->contour;
+        $this->assertSame(-54.03, $contour['coordinates'][0][0][0]);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/communes/97306'));
+    }
+
     public function test_import_depuis_geojson_admin_express_sans_appel_api(): void
     {
         Projet::create([
