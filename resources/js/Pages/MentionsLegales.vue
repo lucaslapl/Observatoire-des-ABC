@@ -56,9 +56,14 @@ const site = computed(() => page.props.site || {});
                 données publiées de l'Observatoire et rediffusées avec elles — site, exports et
                 <Link href="/api">API publique</Link> — sous
                 <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" rel="noopener" target="_blank">Licence Ouverte 2.0 (Etalab)</a>,
-                avec un crédit collectif (« les contributeurs de l'Observatoire des ABC »), jamais nominatif.
-                En proposant une correction, chaque contributeur l'accepte explicitement :
-                une case à cocher du formulaire le rappelle et l'acceptation est enregistrée avec la contribution.
+                créditées au nom du contributeur (« proposé par … » sur la carte et dans
+                l'historique des projets). Chaque contributeur peut à tout moment rendre ses
+                contributions anonymes depuis son espace membre — elles apparaissent alors comme
+                « par un contributeur anonyme » — et les contributions d'un compte supprimé sont
+                anonymisées ; le journal de l'API v1 reste par ailleurs toujours anonymisé.
+                En proposant une correction, chaque contributeur accepte explicitement cette
+                publication sous licence : une case à cocher du formulaire le rappelle et
+                l'acceptation est enregistrée avec la contribution.
             </p>
             <h2>Code source</h2>
             <p>

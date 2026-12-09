@@ -45,7 +45,8 @@ const submit = () => {
                         Créez-le ci-dessous, vérifiez votre adresse email, puis revenez sur la carte.
                         Les corrections validées sont publiées sous
                         <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
-                        créditées collectivement.
+                        créditées à votre nom — sauf si vous choisissez de les rendre anonymes
+                        depuis votre espace membre.
                     </div>
                     <h2 class="h5 mb-1">Créer un compte</h2>
                     <p class="text-muted small mb-3">

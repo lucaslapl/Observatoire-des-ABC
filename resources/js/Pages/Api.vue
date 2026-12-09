@@ -101,7 +101,9 @@ function copyCredit() {
             <p class="small text-muted">
                 Les corrections et ajouts des contributeurs sont intégrés aux données publiées sous cette même
                 licence : chaque proposition l'accepte explicitement (case du formulaire de contribution,
-                acceptation enregistrée), avec un crédit collectif — jamais nominatif.
+                acceptation enregistrée). Le GeoJSON <code>/api/abc.geojson</code> crédite chaque ABC issu
+                d'une proposition à son contributeur, ou « un contributeur anonyme » s'il a choisi l'anonymat ;
+                le journal <code>/api/v1/journal</code> est toujours anonymisé.
             </p>
             <p>
                 <strong>Patrimoine INPN</strong> : les endpoints <code>/api/v1/communes/{code_insee}/patrimoine</code>
@@ -126,7 +128,7 @@ function copyCredit() {
                 <li>Chaque réponse GET porte <code>ETag</code> et <code>Cache-Control</code> : renvoyez <code>If-None-Match</code> pour recevoir des <code>304</code> et alléger vos requêtes.</li>
                 <li>Les réponses sont mises en cache une heure : une correction validée peut mettre jusqu'à une heure à apparaître (invalidation immédiate côté collecte et vérification).</li>
                 <li>CORS ouvert : l'API est interrogeable depuis un navigateur tiers.</li>
-                <li>Aucune donnée personnelle n'est exposée : les contributions sont créditées collectivement (« les contributeurs de l'Observatoire des ABC »), jamais nominativement.</li>
+                <li>Le journal <code>/api/v1/journal</code> n'expose aucune donnée personnelle : les auteurs y sont toujours anonymisés. Le GeoJSON <code>/api/abc.geojson</code> crédite chaque ABC issu d'une proposition à son contributeur, ou « un contributeur anonyme » s'il a choisi l'anonymat.</li>
             </ul>
 
             <h2>Versionnement</h2>

@@ -491,8 +491,8 @@ const envoyer = async () => {
                     J'accepte que ma contribution soit publiée et réutilisée librement (y compris
                     via l'API publique) sous
                     <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
-                    créditée collectivement (« les contributeurs de l'Observatoire des ABC »),
-                    sans mention nominative.
+                    créditée à mon nom — sauf si j'ai choisi de rendre mes contributions anonymes
+                    dans mon espace membre (elles apparaîtront alors comme « par un contributeur anonyme »).
                 </label>
             </div>
 
