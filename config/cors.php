@@ -15,7 +15,7 @@ return [
     | navigateurs tiers puissent le lire et renvoyer If-None-Match.
     */
 
-    'paths' => ['api/v1/*'],
+    'paths' => ['api/v1/*', 'api/doc/openapi.yaml'],
 
     'allowed_methods' => ['GET', 'HEAD', 'OPTIONS'],
 

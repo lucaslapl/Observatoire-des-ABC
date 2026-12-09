@@ -36,6 +36,28 @@ class ApiV1CorsTest extends TestCase
         $this->assertStringContainsString('ETag', (string) $response->headers->get('Access-Control-Expose-Headers'));
     }
 
+    public function test_le_doc_openapi_yaml_est_accesible_aux_sites_tiers(): void
+    {
+        // La carte API publiée sur data.gouv charge la spec depuis le
+        // navigateur : CORS requis sur /api/doc/openapi.yaml.
+
+        // Préflight OPTIONS d'un site tiers.
+        $preflight = $this->call('OPTIONS', '/api/doc/openapi.yaml', [], [], [], [
+            'HTTP_ORIGIN' => 'https://carte-tiers.example.org',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET',
+        ]);
+        $this->assertSame('*', $preflight->headers->get('Access-Control-Allow-Origin'));
+
+        // Requête réelle : CORS + en-têtes du DocController conservés.
+        $response = $this->get('/api/doc/openapi.yaml', [
+            'Origin' => 'https://carte-tiers.example.org',
+        ]);
+        $response->assertOk();
+        $this->assertSame('*', $response->headers->get('Access-Control-Allow-Origin'));
+        $this->assertStringContainsString('application/yaml', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('max-age=3600', (string) $response->headers->get('Cache-Control'));
+    }
+
     public function test_lapi_historique_ne_gagne_pas_cors(): void
     {
         // L'API non versionnée sert le site lui-même : pas de changement
