@@ -118,6 +118,12 @@ docker compose exec app php artisan scribe:generate
 
 # La doc est alors visible sur http://localhost:8000/api/doc
 # et la spécification sur http://localhost:8000/api/doc/openapi.yaml
+
+# Post-traitement obligatoire : le visualiseur API de data.gouv.fr affiche
+# chaque `example` par interpolation JS — un exemple tableau/objet y
+# apparaît comme « [object Object],… ». Le script sérialise ces exemples
+# en chaîne JSON :
+docker compose exec app php scripts/fix-openapi-examples.php
 ```
 
 `SCRIBE_BASE_URL` prime sur `APP_URL` pour l'URL affichée (`scribe.base_url`) ;
