@@ -67,6 +67,16 @@ class ContributionService
             $etat = $this->verificationEtatPourStatut((string) $payload['statut_suggere']) ?? $etat;
         }
 
+        // La source qui justifie un statut confirmé est conservée dans la
+        // note (ligne dédiée, distincte de la source collée à la ligne
+        // « Dates confirmées ») : elle reste visible publiquement (popup,
+        // fiche). Une nouvelle correction de statut la remplace, pas l'empile.
+        if ($type === 'statut' && ! empty($payload['source'])) {
+            $note = self::retirerLigneSourceStatut($note);
+            $ligne = "— Source (statut) : {$payload['source']}";
+            $note = $note ? "{$note}\n{$ligne}" : $ligne;
+        }
+
         if ($type === 'date_debut') {
             // Statut facultatif : « a débuté en avril 2026 » doit pouvoir être
             // signalé « en cours » sans attendre le recalcul automatique par
@@ -139,6 +149,25 @@ class ContributionService
         $restantes = array_values(array_filter(
             preg_split('/\r\n|\r|\n/', $note) ?: [],
             fn (string $ligne) => ! str_contains($ligne, 'Dates confirmées'),
+        ));
+
+        return $restantes === [] ? null : implode("\n", $restantes);
+    }
+
+    /**
+     * Retire la ligne « — Source (statut) : … » d'une note antérieure : une
+     * nouvelle correction de statut remplace la source précédente au lieu de
+     * l'empiler. La source collée à la ligne « Dates confirmées » n'est pas
+     * touchée ici (elle part avec cette ligne via retirerLigneDates).
+     */
+    public static function retirerLigneSourceStatut(?string $note): ?string
+    {
+        if (! $note) {
+            return null;
+        }
+        $restantes = array_values(array_filter(
+            preg_split('/\r\n|\r|\n/', $note) ?: [],
+            fn (string $ligne) => ! str_starts_with(trim($ligne), '— Source (statut)'),
         ));
 
         return $restantes === [] ? null : implode("\n", $restantes);

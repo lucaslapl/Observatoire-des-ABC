@@ -22,12 +22,11 @@ defineProps({
             title="Carte des Atlas de la Biodiversité Communale (ABC)"
             description="Carte interactive complète des Atlas de la Biodiversité Communale (ABC) en France : filtres par statut, région, période et commune, légende détaillée."
         />
+        <!-- Bandeau de signalement en haut, comme sur les autres pages
+             (le lien Contact reste aussi dans le pied de page via Layout). -->
         <InfoBanner />
         <MapExplorer :meta="meta" :is-admin="isAdmin" :compact-legend="false" :full-page="true" />
+
         <ConsentBanner />
     </div>
 </template>
-
-<style>
-.carte-page { min-height: 100vh; }
-</style>

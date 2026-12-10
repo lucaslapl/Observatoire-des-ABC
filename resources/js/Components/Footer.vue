@@ -13,6 +13,7 @@ const colonnes = [
             { label: 'Tous les ABC', href: '/abc' },
             { label: 'Actualités', href: '/actualites' },
             { label: 'Patrimoine écologique', href: '/patrimoine' },
+            { label: 'Contributions', href: '/contributions' },
         ],
     },
     {

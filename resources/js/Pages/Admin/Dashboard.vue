@@ -7,6 +7,7 @@ import Seo from '../../Components/Seo.vue';
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     meta: { type: Object, default: null },
 });
 
@@ -30,9 +31,11 @@ const sections = computed(() => {
             href: '/admin/contributions',
             icon: 'bi-inboxes',
             label: 'Contributions',
-            description: 'Registre des contributions publiées : surveillance a posteriori, retrait et correction.',
-            badge: props.recentes > 0 ? `${props.recentes} publiée(s) (24 h)` : null,
-            badgeClass: 'text-bg-warning',
+            description: 'Propositions anonymes à modérer, registre des contributions publiées : surveillance a posteriori, retrait et correction.',
+            badge: props.enAttente > 0
+                ? `${props.enAttente} en attente`
+                : (props.recentes > 0 ? `${props.recentes} publiée(s) (24 h)` : null),
+            badgeClass: props.enAttente > 0 ? 'text-bg-danger' : 'text-bg-warning',
         },
         {
             href: '/admin/journaux',
@@ -79,7 +82,7 @@ const sections = computed(() => {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — tableau de bord" description="Panneau d'administration de l'Observatoire des ABC." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-4">
             <h1 class="h3 mb-0">{{ isAdmin ? 'Administration' : 'Modération' }}</h1>

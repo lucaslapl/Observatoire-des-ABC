@@ -40,13 +40,14 @@ const submit = () => {
             <div class="card shadow-sm w-100" style="max-width: 420px;">
                 <div class="card-body p-4">
                     <div v-if="raison === 'contribution'" class="alert alert-info small py-2 mb-3">
-                        Les contributions (corrections depuis la carte, proposition d'un ABC manquant)
-                        nécessitent un compte.
-                        Créez-le ci-dessous, vérifiez votre adresse email, puis revenez sur la carte.
-                        Les corrections validées sont publiées sous
-                        <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
-                        créditées à votre nom — sauf si vous choisissez de les rendre anonymes
-                        depuis votre espace membre.
+                        Contribuer ne nécessite pas forcément un compte : depuis la fiche d'un projet,
+                        une correction peut être proposée sans compte, mais elle est alors
+                        <strong>validée par un modérateur avant publication</strong>.
+                        Avec un compte (créé ci-dessous, adresse email à vérifier), vos corrections
+                        sont publiées immédiatement et créditées à votre nom — sauf si vous choisissez
+                        de les rendre anonymes depuis votre espace membre. Les corrections validées
+                        sont publiées sous
+                        <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>.
                     </div>
                     <h2 class="h5 mb-1">Créer un compte</h2>
                     <p class="text-muted small mb-3">

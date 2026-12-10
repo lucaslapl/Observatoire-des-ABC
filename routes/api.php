@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\ProjetController as AdminProjetController;
 use App\Http\Controllers\Admin\SitemapController as AdminSitemapController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\CommuneContourController;
+use App\Http\Controllers\Api\ContributionAnonymeController;
 use App\Http\Controllers\Api\ContributionController;
 use App\Http\Controllers\Api\DiagController;
 use App\Http\Controllers\Api\DocController;
@@ -103,12 +104,27 @@ Route::middleware('web')->group(function () {
     Route::post('/contributions', [ContributionController::class, 'store'])
         ->middleware(['auth', 'verified', 'throttle:contributions']);
 
+    // Canal anonyme : tout visiteur sans compte peut proposer une
+    // correction, mise en file et publiée uniquement après validation
+    // par un admin ou modérateur (liste fermée de champs, source
+    // obligatoire, anti-spam sans service tiers). Le défi captcha est
+    // signé en HMAC, sans état serveur ni donnée collectée.
+    Route::get('/contributions-anonymes/challenge', [ContributionAnonymeController::class, 'challenge'])
+        ->middleware('throttle:60,1')
+        ->name('contributions-anonymes.challenge');
+    Route::post('/contributions-anonymes', [ContributionAnonymeController::class, 'store'])
+        ->middleware('throttle:contributions-anonymes');
+
     // Modération a posteriori : les contributions sont publiées
     // immédiatement par leurs auteurs ; admin et modérateurs peuvent les
-    // retirer (rollback) ou les corriger après publication.
+    // retirer (rollback) ou les corriger après publication. Les
+    // propositions anonymes, elles, attendent une validation (valider)
+    // ou un refus motivé (refuser) avant publication.
     Route::middleware(['auth', 'role:admin|moderateur'])->group(function () {
         Route::post('/verifications', [VerificationController::class, 'store']);
         Route::get('/admin/contributions', [AdminContributionController::class, 'index']);
+        Route::post('/admin/contributions/{id}/valider', [AdminContributionController::class, 'valider']);
+        Route::post('/admin/contributions/{id}/refuser', [AdminContributionController::class, 'refuser']);
         Route::post('/admin/contributions/{id}/retirer', [AdminContributionController::class, 'retirer']);
         Route::post('/admin/contributions/{id}/modifier', [AdminContributionController::class, 'modifier']);
         // Le renommage change le slug (URL) du projet : ouvert aux

@@ -9,6 +9,7 @@ import Pagination from '../../Components/Admin/Pagination.vue';
 defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     exclusions: { type: Object, required: true },
 });
 
@@ -60,7 +61,7 @@ async function exportAudit() {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — exclusions" description="Projets exclus, jamais ré-importés au collect." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
             <h1 class="h3 mb-0">Exclusions</h1>

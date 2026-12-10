@@ -107,6 +107,12 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
                     peut <Link href="/proposer-abc">proposer un ABC manquant</Link> (commune, structure porteuse,
                     avancement). Les contributions sont publiées immédiatement puis contrôlées a posteriori
                     par la modération, qui peut les retirer ou les corriger.
+                    Les visiteurs <strong>sans compte</strong> peuvent également proposer une correction
+                    (statut, dates, porteur, périmètre, lien officiel) : leur proposition, munie d'une
+                    source, est mise en file et publiée seulement après validation par un modérateur,
+                    avec le crédit « Contributeur anonyme » — aucune donnée personnelle n'est collectée.
+                    Tous les statuts et motifs de refus figurent sur
+                    <Link href="/contributions">l'historique public des contributions</Link>.
                 </li>
             </ul>
             <p>

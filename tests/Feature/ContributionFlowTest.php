@@ -199,6 +199,57 @@ class ContributionFlowTest extends TestCase
         $this->assertStringContainsString('Aucune trace du projet trouvée malgré les recherches.', (string) $verification->note);
     }
 
+    public function test_statut_contribution_conserve_la_source_dans_la_note(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        // La source qui justifie le statut confirmé reste visible publiquement
+        // (popup, fiche) via une ligne dédiée de la note de vérification.
+        $send = fn (string $statut, string $source) => $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => $statut,
+            'source' => $source,
+        ])->assertCreated();
+
+        $send('termine', 'https://exemple.fr/article-1');
+        $send('en_cours', 'https://exemple.fr/article-2');
+
+        $verification = Verification::where('projet_id', $this->projetId)->first();
+        $this->assertSame('confirme_en_cours', $verification->etat);
+        $this->assertSame(1, substr_count((string) $verification->note, '— Source (statut)'));
+        $this->assertStringContainsString('— Source (statut) : https://exemple.fr/article-2', (string) $verification->note);
+        $this->assertStringNotContainsString('article-1', (string) $verification->note);
+    }
+
+    public function test_source_statut_et_source_dates_coexistent_dans_la_note(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        // Plusieurs contributions de types différents : la source des dates
+        // reste collée à la ligne « Dates confirmées », celle du statut a sa
+        // propre ligne — les deux restent visibles et distinctes.
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'date_debut',
+            'annee_debut_suggeree' => 2026,
+            'annee_fin_suggeree' => 2028,
+            'source' => 'https://exemple.fr/dates',
+        ])->assertCreated();
+        $this->actingAs($admin)->postJson('/api/contributions', [
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'statut_suggere' => 'termine',
+            'source' => 'https://exemple.fr/statut',
+        ])->assertCreated();
+
+        $note = (string) Verification::where('projet_id', $this->projetId)->first()->note;
+        $this->assertStringContainsString('Dates confirmées : 2026–2028 — Source : https://exemple.fr/dates', $note);
+        $this->assertStringContainsString("\n— Source (statut) : https://exemple.fr/statut", $note);
+    }
+
     public function test_date_contribution_avec_note_publique(): void
     {
         $admin = User::factory()->create();

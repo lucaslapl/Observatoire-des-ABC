@@ -8,6 +8,9 @@ const props = defineProps({
     // Contributions publiées au cours des 24 dernières heures : badge sur
     // l'entrée « Contributions » (signal de surveillance a posteriori).
     recentes: { type: Number, default: 0 },
+    // Propositions anonymes en attente de modération : badge d'action
+    // requise sur l'entrée « Contributions ».
+    enAttente: { type: Number, default: 0 },
 });
 
 const items = computed(() => {
@@ -45,7 +48,8 @@ const items = computed(() => {
                             >
                                 <i :class="['bi', item.icon]" aria-hidden="true"></i>
                                 <span>{{ item.label }}</span>
-                                <span v-if="item.component === 'Admin/Contributions' && recentes > 0" class="badge text-bg-warning rounded-pill ms-auto" title="Contributions publiées au cours des 24 dernières heures">{{ recentes }}</span>
+                                <span v-if="item.component === 'Admin/Contributions' && enAttente > 0" class="badge text-bg-danger rounded-pill ms-auto" title="Propositions anonymes en attente de modération">{{ enAttente }}</span>
+                                <span v-else-if="item.component === 'Admin/Contributions' && recentes > 0" class="badge text-bg-warning rounded-pill ms-auto" title="Contributions publiées au cours des 24 dernières heures">{{ recentes }}</span>
                             </Link>
                         </div>
                         <div class="card-footer small text-muted py-2 d-flex align-items-center gap-2">

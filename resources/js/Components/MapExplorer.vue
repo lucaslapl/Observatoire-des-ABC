@@ -506,8 +506,10 @@ async function onDocClick(e) {
     }
     const suggest = e.target.closest('[data-suggest]');
     if (suggest) {
-        // Le formulaire de suggestion vit désormais sur /verify (compte requis) :
-        // on y redirige directement sur le projet ciblé par la correction.
+        // Le formulaire de suggestion vit sur /verify, ouvert à tout
+        // visiteur : compte vérifié = publication immédiate, sans compte =
+        // proposition en file de modération. On y redirige directement sur
+        // le projet ciblé par la correction.
         e.preventDefault();
         const pid = suggest.closest('[data-sugg]').dataset.pid;
         router.visit('/verify', { data: { projet: pid } });
@@ -915,6 +917,8 @@ html, body { margin: 0; }
 .map-tooltip .pop-title:hover { color: #fff; text-decoration: underline; }
 .pop-title { color: inherit; text-decoration: none; }
 .pop-title:hover { color: #14532d; text-decoration: underline; }
+.pop-verifnote { margin-top: 2px; padding-left: 8px; border-left: 2px solid #e2e8f0; line-height: 1.45; }
+.pop-verifnote small { color: #475569; }
 .pop-contrib { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
 .pop-contrib .contrib-toggle {
     border: 1px solid #cbd5e1; background: #fff; color: #14532d;

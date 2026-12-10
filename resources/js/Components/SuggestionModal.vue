@@ -1,23 +1,32 @@
 <script setup>
-import { computed, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { messageErreurApi } from '../utils/apiError.js';
 
 /*
- * Modal de correction d'un ABC, publiée immédiatement par tout inscrit
- * vérifié (modération a posteriori). Utilisé par la worklist /verify
- * (périmètre chargé via l'API v1) et par la fiche d'un ABC (périmètre
- * fourni par le parent, aucune requête) : on reste sur la page courante.
+ * Modal de correction d'un ABC. Deux vitesses :
+ * - inscrit vérifié (modération a posteriori) : publication immédiate,
+ *   comportement inchangé ;
+ * - visiteur sans compte (prop anonyme) : proposition mise en file,
+ *   publiée uniquement après validation par un modérateur. Liste fermée
+ *   de champs, source obligatoire, anti-spam maison (captcha, honeypot,
+ *   temps de remplissage), aucune donnée d'identité collectée.
+ *
+ * Utilisé par la worklist /verify (périmètre chargé via l'API v1) et par
+ * la fiche d'un ABC (périmètre fourni par le parent, aucune requête) :
+ * on reste sur la page courante.
  */
 const props = defineProps({
     // { id, nom, structure_porteuse?, nb_communes?, communes? }
     projet: { type: Object, required: true },
     peutTrancher: { type: Boolean, default: false },
     typeInitial: { type: String, default: '' },
+    // Visiteur sans compte : proposition en file de modération.
+    anonyme: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['fermer', 'appliquee']);
+const emit = defineEmits(['fermer', 'appliquee', 'proposee']);
 
 const SUGG_TYPES = {
     statut: 'Statut du projet',
@@ -43,13 +52,45 @@ const SUGG_HELP = {
 };
 const SUGG_STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'À venir', inconnu: 'Statut inconnu' };
 
+/* Canal anonyme : liste fermée des champs correctibles (règle serveur,
+   miroir de ContributionAnonymeService::TYPES_ANONYMES). Interdits sans
+   compte : création d'ABC, note libre, signalement — et a fortiori les
+   blocs patrimoine INPN, actualités, financements. */
+const TYPES_ANONYMES = ['statut', 'date_debut', 'structure_porteuse', 'lien', 'commune_ajout', 'commune_retrait'];
+
 const s = reactive({
-    type: SUGG_TYPES[props.typeInitial] ? props.typeInitial : 'statut',
+    type: SUGG_TYPES[props.typeInitial]
+        && (!props.anonyme || TYPES_ANONYMES.includes(props.typeInitial)) ? props.typeInitial : 'statut',
     statut: 'termine', statut_date: '', annee_debut: '', annee_fin: '', source: '',
     structure: props.projet.structure_porteuse || '',
     note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false,
     message: '', ok: false, contact: false, publiee: false,
     communes: [], perimetre: [], perimetreCharge: false, perimetreEnCours: false, perimetreErreur: '',
+    // Canal anonyme : honeypot, captcha maison, temps de remplissage,
+    // compréhension du parcours, écran de confirmation (référence + lien
+    // de suivi à jeton).
+    piege: '', captcha: null, captchaReponse: '', compris: false,
+    envoyee: false, reference: '', suivi: '',
+});
+
+/* Horodatage du chargement du formulaire : le serveur rejette toute
+   soumission trop rapide (robot). */
+const tsChargement = Date.now();
+
+/* Captcha maison (somme de deux chiffres, défi signé côté serveur) :
+   chargé à l'ouverture du modal en mode anonyme. */
+const captchaErreur = ref('');
+const chargerCaptcha = async () => {
+    captchaErreur.value = '';
+    try {
+        const r = await axios.get('/api/contributions-anonymes/challenge', { timeout: 10000 });
+        s.captcha = { a: r.data.a, b: r.data.b, expire: r.data.expire, sig: r.data.sig };
+    } catch {
+        captchaErreur.value = "L'anti-spam n'a pas pu être chargé : réessayez dans un instant.";
+    }
+};
+onMounted(() => {
+    if (props.anonyme) chargerCaptcha();
 });
 
 /* Publication effective : le bouton se désactive (aucune soumission en
@@ -143,7 +184,8 @@ const basculerCommuneRetrait = (c) => {
     }
 };
 
-/* Un ABC mono-communal n'a pas de commune à retirer : le type disparaît. */
+/* Un ABC mono-communal n'a pas de commune à retirer : le type disparaît.
+   En mode anonyme, seuls les champs de la liste fermée sont proposés. */
 const nbCommunes = computed(() => {
     if (typeof props.projet.nb_communes === 'number') {
         return props.projet.nb_communes;
@@ -152,14 +194,18 @@ const nbCommunes = computed(() => {
     return Array.isArray(props.projet.communes) ? props.projet.communes.length : null;
 });
 const suggTypesDisponibles = computed(() => {
+    let t = SUGG_TYPES;
+    if (props.anonyme) {
+        t = Object.fromEntries(TYPES_ANONYMES.filter((k) => SUGG_TYPES[k]).map((k) => [k, SUGG_TYPES[k]]));
+    }
     if (nbCommunes.value != null && nbCommunes.value <= 1) {
-        const t = { ...SUGG_TYPES };
-        delete t.commune_retrait;
+        const copie = { ...t };
+        delete copie.commune_retrait;
 
-        return t;
+        return copie;
     }
 
-    return SUGG_TYPES;
+    return t;
 });
 
 /* Le type ne change que par le clic sur un radio ou la présélection : le
@@ -194,10 +240,15 @@ const messageApplication = (type, data) => {
 };
 
 const envoyer = async () => {
-    if (s.publiee) return;
+    if (s.publiee || s.envoyee) return;
     s.message = '';
     s.ok = false;
     s.contact = false;
+    if (props.anonyme) {
+        await envoyerAnonyme();
+
+        return;
+    }
     if (!s.accepte) {
         s.message = "Acceptez la publication de votre contribution sous Licence Ouverte 2.0 pour l'envoyer.";
         return;
@@ -311,6 +362,120 @@ const envoyer = async () => {
         s.sending = false;
     }
 };
+
+/* Envoi sur le canal anonyme (sans compte) : liste fermée de types,
+   source obligatoire pour tout champ, honeypot et captcha maison, puis
+   écran de confirmation avec référence et lien de suivi à jeton. */
+const envoyerAnonyme = async () => {
+    if (!s.compris) {
+        s.message = 'Cochez la case : votre proposition sera vérifiée par un modérateur avant publication.';
+        return;
+    }
+    if (!s.accepte) {
+        s.message = "Acceptez la publication de votre correction sous Licence Ouverte 2.0 pour l'envoyer.";
+        return;
+    }
+    if (!s.captcha) {
+        s.message = captchaErreur.value || "L'anti-spam n'est pas chargé : réessayez dans un instant.";
+        return;
+    }
+
+    const body = {
+        projet_id: props.projet.id,
+        type: s.type,
+        // Source obligatoire pour tout champ corrigé sur le canal anonyme.
+        source: s.source.trim(),
+        compris_moderation: true,
+        accepte_licence: true,
+        site_web: s.piege,
+        _ts: tsChargement,
+        captcha_a: s.captcha.a,
+        captcha_b: s.captcha.b,
+        captcha_expire: s.captcha.expire,
+        captcha_sig: s.captcha.sig,
+        captcha_reponse: Number(s.captchaReponse),
+    };
+    if (s.commentaire.trim()) body.commentaire = s.commentaire.trim().slice(0, 500);
+
+    if (s.type === 'statut') {
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ce statut.';
+            return;
+        }
+        body.statut_suggere = s.statut;
+    } else if (s.type === 'date_debut') {
+        const an = Number(s.annee_debut);
+        if (!an) {
+            s.message = "Veuillez renseigner au moins l'année de début.";
+            return;
+        }
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme ces dates.';
+            return;
+        }
+        body.annee_debut_suggeree = an;
+        const fin = Number(s.annee_fin);
+        if (fin) body.annee_fin_suggeree = fin;
+        if (s.statut_date) body.statut_suggere = s.statut_date;
+    } else if (s.type === 'structure_porteuse') {
+        if (!s.structure.trim()) {
+            s.message = 'Indiquez la structure porteuse de cet ABC (commune, communauté de communes, association…).';
+            return;
+        }
+        if (!s.source.trim()) {
+            s.message = 'Une source est obligatoire : indiquez la page ou le document qui confirme cette structure porteuse.';
+            return;
+        }
+        body.structure_porteuse = s.structure.trim();
+    } else if (s.type === 'lien') {
+        if (!s.lien.trim()) {
+            s.message = "Indiquez l'URL de la page officielle du projet.";
+            return;
+        }
+        body.lien = s.lien.trim();
+    } else if (s.type === 'commune_ajout') {
+        if (s.communes.length === 0) {
+            s.message = 'Recherchez et sélectionnez au moins une commune à ajouter au périmètre.';
+            return;
+        }
+        body.communes = s.communes.map(({ code, nom }) => ({ code, nom }));
+    } else if (s.type === 'commune_retrait') {
+        if (s.communes.length === 0) {
+            s.message = 'Sélectionnez au moins une commune à retirer du périmètre.';
+            return;
+        }
+        body.codes = s.communes.map((c) => c.code);
+    }
+
+    if (s.captchaReponse === '') {
+        s.message = `Indiquez le résultat de ${s.captcha.a} + ${s.captcha.b} (anti-spam).`;
+        return;
+    }
+
+    s.sending = true;
+    try {
+        const resp = await axios.post('/api/contributions-anonymes', body);
+        s.ok = true;
+        s.envoyee = true;
+        s.reference = resp.data.reference || '';
+        s.suivi = resp.data.suivi || '';
+        emit('proposee', { type: s.type });
+    } catch (err) {
+        const statut = err.response?.status;
+        if (statut === 429) {
+            s.message = err.response?.data?.error
+                || 'Trop de propositions envoyées depuis cette adresse : reprenez plus tard.';
+        } else {
+            s.message = messageErreurApi(err);
+        }
+        // Le défi captcha est à usage implicite unique : on le recharge
+        // après toute tentative, réussie ou non.
+        chargerCaptcha();
+    } finally {
+        s.captchaReponse = '';
+        s.sending = false;
+    }
+};
 </script>
 
 <template>
@@ -327,17 +492,54 @@ const envoyer = async () => {
                 <button type="button" class="btn-close" aria-label="Fermer" @click="emit('fermer')"></button>
             </div>
 
+            <div v-if="s.envoyee" class="py-2">
+                <div class="alert alert-success mb-3">
+                    <i class="bi bi-check-circle me-1" aria-hidden="true"></i>
+                    Votre proposition a bien été envoyée : elle sera vérifiée par un modérateur
+                    avant publication. Suivez son avancement avec le lien ci-dessous.
+                </div>
+                <p class="small mb-2">
+                    Numéro de référence : <span class="fw-semibold">{{ s.reference }}</span>
+                </p>
+                <p class="small mb-3">
+                    Lien de suivi individuel (à conserver) :<br />
+                    <Link :href="s.suivi" class="fw-semibold">{{ s.suivi }}</Link>
+                </p>
+                <p class="small text-muted mb-3">
+                    Ce lien est personnel : il fonctionne sans compte. Vous pouvez aussi suivre
+                    l'ensemble des contributions sur
+                    <Link href="/contributions">l'historique public</Link>.
+                </p>
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('fermer')">Fermer</button>
+                </div>
+            </div>
+
+            <template v-else>
             <p class="small text-muted mb-3">
                 Choisissez le type de correction, puis détaillez-la.
                 <template v-if="peutTrancher">
                     En tant qu'administrateur ou modérateur, elle sera appliquée immédiatement au projet,
                     avec trace d'audit (réversible depuis le panneau d'administration).
                 </template>
+                <template v-else-if="anonyme">
+                    Votre proposition portera le crédit « Contributeur anonyme ». Aucune donnée
+                    personnelle n'est collectée : ni nom, ni email, ni compte.
+                </template>
                 <template v-else>
                     Votre correction sera publiée immédiatement sur la fiche et la carte ; la modération
                     peut ensuite la corriger ou la retirer si elle ne respecte pas les règles.
                 </template>
             </p>
+
+            <div v-if="anonyme" class="alert alert-info small py-2 mb-3">
+                Votre correction sera vérifiée par un modérateur avant publication.
+                <Link href="/register?raison=contribution">Créez un compte gratuit</Link>
+                pour la publier immédiatement et être crédité.
+            </div>
+
+            <!-- Honeypot : champ caché, toute valeur soumise = rejet silencieux. -->
+            <input type="text" name="site_web" class="sugg-honeypot" tabindex="-1" autocomplete="off" v-model="s.piege" aria-hidden="true" />
 
             <div class="mb-2">
                 <div class="row g-2">
@@ -357,8 +559,9 @@ const envoyer = async () => {
                     <option v-for="(label, k) in SUGG_STATUTS" :key="k" :value="k">{{ label }}</option>
                 </select>
                 <label class="form-label small mb-1 mt-2">
-                    Source <span v-if="s.statut !== 'inconnu'" class="text-danger">*</span>
-                    <span v-if="s.statut === 'inconnu'" class="text-muted">(facultative : « Statut inconnu »)</span>
+                    Source <span v-if="anonyme || s.statut !== 'inconnu'" class="text-danger">*</span>
+                    <span v-if="!anonyme && s.statut === 'inconnu'" class="text-muted">(facultative : « Statut inconnu »)</span>
+                    <span v-if="anonyme" class="text-muted">(page ou document qui confirme ce statut)</span>
                 </label>
                 <input type="text" class="form-control" placeholder="Page ou document qui confirme ce statut (https://…)" v-model="s.source" />
             </div>
@@ -375,8 +578,8 @@ const envoyer = async () => {
                 </div>
                 <div class="mb-3">
                     <label class="form-label small mb-1">
-                        Source <span v-if="s.statut_date !== 'inconnu'" class="text-danger">*</span>
-                        <span class="text-muted">(page confirmant les dates<span v-if="s.statut_date === 'inconnu'"> — facultative si « Statut inconnu »</span>)</span>
+                        Source <span v-if="anonyme || s.statut_date !== 'inconnu'" class="text-danger">*</span>
+                        <span class="text-muted">(page confirmant les dates<span v-if="!anonyme && s.statut_date === 'inconnu'"> — facultative si « Statut inconnu »</span>)</span>
                     </label>
                     <input type="text" class="form-control" placeholder="https://…" v-model="s.source" />
                 </div>
@@ -481,18 +684,46 @@ const envoyer = async () => {
             </div>
 
             <div class="mb-3">
-                <label class="form-label small mb-1">Commentaire pour la modération <span class="text-muted">(optionnel)</span></label>
-                <input type="text" class="form-control" placeholder="Contexte utile à la modération qui contrôlera votre contribution" v-model="s.commentaire" />
+                <label class="form-label small mb-1">Commentaire pour la modération <span class="text-muted">(optionnel, 500 caractères max)</span></label>
+                <input type="text" class="form-control" maxlength="500" placeholder="Contexte utile à la modération qui contrôlera votre contribution" v-model="s.commentaire" />
             </div>
+
+            <template v-if="anonyme">
+                <div class="form-check small mb-3">
+                    <input class="form-check-input" type="checkbox" id="sugg-compris" v-model="s.compris" />
+                    <label class="form-check-label" for="sugg-compris">
+                        Je comprends que ma proposition sera vérifiée par un modérateur avant publication.
+                    </label>
+                </div>
+
+                <div class="mb-3">
+                    <label v-if="s.captcha" class="form-label small mb-1">
+                        Anti-spam : combien font {{ s.captcha.a }} + {{ s.captcha.b }} ? <span class="text-danger">*</span>
+                    </label>
+                    <input type="number" class="form-control" inputmode="numeric" placeholder="Votre réponse" v-model="s.captchaReponse" />
+                    <div v-if="captchaErreur" class="small text-danger mt-1">
+                        {{ captchaErreur }}
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 ms-1" @click="chargerCaptcha()">Réessayer</button>
+                    </div>
+                </div>
+            </template>
 
             <div class="form-check small mb-3">
                 <input class="form-check-input" type="checkbox" id="sugg-licence" v-model="s.accepte" />
                 <label class="form-check-label" for="sugg-licence">
-                    J'accepte que ma contribution soit publiée et réutilisée librement (y compris
-                    via l'API publique) sous
-                    <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
-                    créditée à mon nom — sauf si j'ai choisi de rendre mes contributions anonymes
-                    dans mon espace membre (elles apparaîtront alors comme « par un contributeur anonyme »).
+                    <template v-if="anonyme">
+                        J'accepte que ma correction, si elle est validée par la modération, soit publiée
+                        et réutilisée librement (y compris via l'API publique) sous
+                        <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
+                        créditée « Contributeur anonyme » — aucune donnée personnelle n'est collectée.
+                    </template>
+                    <template v-else>
+                        J'accepte que ma contribution soit publiée et réutilisée librement (y compris
+                        via l'API publique) sous
+                        <a href="https://www.etalab.gouv.fr/wp-content/uploads/2017/04/ETALAB-Licence-Ouverte-v2.0.pdf" target="_blank" rel="noopener">Licence Ouverte 2.0 (Etalab)</a>,
+                        créditée à mon nom — sauf si j'ai choisi de rendre mes contributions anonymes
+                        dans mon espace membre (elles apparaîtront alors comme « par un contributeur anonyme »).
+                    </template>
                 </label>
             </div>
 
@@ -505,10 +736,22 @@ const envoyer = async () => {
 
             <div class="d-flex justify-content-end gap-2">
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="emit('fermer')">Fermer</button>
-                <button type="button" class="btn btn-sm btn-success" :disabled="s.sending || s.publiee" @click="envoyer()">
-                    {{ s.publiee ? 'Correction publiée' : (s.sending ? 'Envoi…' : (peutTrancher ? 'Appliquer la correction' : 'Publier la correction')) }}
+                <button type="button" class="btn btn-sm btn-success" :disabled="s.sending || s.publiee || s.envoyee" @click="envoyer()">
+                    {{ s.publiee ? 'Correction publiée' : (s.envoyee ? 'Proposition envoyée' : (s.sending ? 'Envoi…' : (anonyme ? 'Envoyer la proposition' : (peutTrancher ? 'Appliquer la correction' : 'Publier la correction')))) }}
                 </button>
             </div>
+            </template>
         </div>
     </div>
 </template>
+
+<style scoped>
+/* Honeypot : hors écran et hors tabulation, invisible pour un humain. */
+.sugg-honeypot {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+</style>

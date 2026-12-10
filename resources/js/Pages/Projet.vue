@@ -26,6 +26,11 @@ const estAdmin = computed(() => Array.isArray(user.value?.roles) && user.value.r
 // immédiatement, sans passer par la modération.
 const peutTrancher = computed(() => Array.isArray(user.value?.roles)
     && (user.value.roles.includes('admin') || user.value.roles.includes('moderateur')));
+// Le lien de vérification n'est affiché que s'il n'est pas déjà cité dans la note.
+const lienVerifAffichable = computed(() => {
+    const v = props.projet.verification || {};
+    return !!(v.lien && !(v.note && v.note.includes(v.lien)));
+});
 
 /* Modal de correction : la saisie se fait directement sur la fiche, sans
    redirection vers /verify. Le périmètre (communes de la fiche) est fourni
@@ -204,10 +209,10 @@ onBeforeUnmount(() => {
                                 <p style="white-space: pre-wrap;" class="mb-0">{{ projet.description }}</p>
                             </div>
 
-                            <div v-if="projet.verification" class="mt-3 small">
+                            <div v-if="projet.verification" class="mt-3 small" style="white-space: pre-line;">
                                 <span :class="projet.verification.etat === 'douteux' || projet.verification.etat === 'introuvable' ? 'text-danger' : 'text-success'" class="fw-semibold">{{ projet.verification.label }}</span>
-                                <template v-if="projet.verification.note">&nbsp;— {{ projet.verification.note }}</template>
-                                <template v-if="projet.verification.lien">&nbsp;(<a :href="projet.verification.lien" target="_blank" rel="noopener">lien</a>)</template>
+                                <template v-if="projet.verification.note"> — {{ projet.verification.note }}</template>
+                                <template v-if="lienVerifAffichable"><br>(<a :href="projet.verification.lien" target="_blank" rel="noopener">lien</a>)</template>
                             </div>
                             <div v-if="projet.contributeurs?.length" class="mt-3 small">
                                 <i class="bi bi-people me-1" aria-hidden="true"></i>
@@ -266,25 +271,17 @@ onBeforeUnmount(() => {
                                 </h2>
                                 <p class="small text-muted mb-0">
                                     <template v-if="peutSuggerer">Votre correction est publiée immédiatement sur la fiche et la carte ; la modération peut ensuite la retirer ou la corriger.</template>
-                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour pouvoir publier une correction.</template>
-                                    <template v-else>La création d'un compte est nécessaire pour publier une correction : <Link href="/register?raison=contribution">créez un compte</Link> ou <a href="/login">connectez-vous</a>.</template>
+                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour publier une correction immédiate — ou proposez ci-dessous une correction sans compte, vérifiée par un modérateur avant publication.</template>
+                                    <template v-else>Vous pouvez proposer une correction sans compte : elle sera vérifiée par un modérateur avant publication. <Link href="/register?raison=contribution">Créez un compte gratuit</Link> pour la publier immédiatement et être crédité.</template>
                                 </p>
                             </div>
                             <button
-                                v-if="peutSuggerer"
                                 type="button"
                                 class="btn btn-outline-success btn-sm text-nowrap"
                                 @click="ouvrirCorrection()"
                             >
                                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
                             </button>
-                            <Link
-                                v-else
-                                class="btn btn-outline-success btn-sm text-nowrap"
-                                href="/register?raison=contribution"
-                            >
-                                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
-                            </Link>
                             <button
                                 v-if="peutSuggerer"
                                 type="button"
@@ -363,6 +360,7 @@ onBeforeUnmount(() => {
                 v-if="correctionOuvert"
                 :projet="{ id: projet.id, nom: projet.nom, structure_porteuse: projet.structure_porteuse, communes: projet.communes }"
                 :peut-trancher="peutTrancher"
+                :anonyme="!peutSuggerer"
                 :type-initial="correctionType"
                 @fermer="correctionOuvert = false"
                 @appliquee="surAppliquee"

@@ -22,6 +22,19 @@ Schedule::command('abc:backup')->twiceDaily(4, 16)
 //     (Alternative à Supervisord, adaptée aux hébergements mutualisés.) ---
 Schedule::command('ssr:watchdog')->everyMinute();
 
+// --- RGPD, canal de contribution anonyme : purge des hash d'IP après 30
+//     jours (le hash ne sert qu'au plafond anti-spam 20/7 jours ; la
+//     proposition, elle, est conservée). ---
+Schedule::command('abc:purger-ip-hash')->dailyAt('05:00')
+    ->runInBackground()
+    ->onOneServer();
+
+// --- Rappel automatique : propositions anonymes en attente depuis plus
+//     de 7 jours (le contributeur ne peut pas être relancé). ---
+Schedule::command('abc:rappel-contributions-attente')->dailyAt('09:00')
+    ->runInBackground()
+    ->onOneServer();
+
 // --- Collect mensuel (désactivable en prod : COLLECT_AUTOMATIC=false).
 //     Synchronisation par upsert + suppression ciblée : aucun superuser requis. ---
 if (config('abc.collect_automatic')) {

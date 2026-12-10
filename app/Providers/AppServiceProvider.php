@@ -77,6 +77,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(120)->by($request->ip()),
         ]);
 
+        // Proposition anonyme (POST /api/contributions-anonymes) : en
+        // complément du plafond métier (20 propositions / 7 jours par IP
+        // hashée, ContributionAnonymeService), un throttling applicatif
+        // court terme par IP brute.
+        RateLimiter::for('contributions-anonymes', fn (Request $request) => [
+            Limit::perHour(12)->by($request->ip()),
+        ]);
+
         // API publique v1 : accès ouvert sans clé, 60 requêtes/min par IP.
         RateLimiter::for('api-v1', fn (Request $request) => [
             Limit::perMinute((int) config('api.throttle_per_minute'))->by($request->ip()),

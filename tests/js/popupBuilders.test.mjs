@@ -90,6 +90,39 @@ test('buildPopup : verdict verifie avec note et lien', () => {
     assert.match(html, /href="https:\/\/ex.fr"/);
 });
 
+test('buildPopup : note et lien de vérification regroupés dans .pop-verifnote', () => {
+    const html = buildPopup({
+        ...base,
+        verif_etat: 'confirme_termine',
+        verif_note: 'Dates confirmées : 2026–2028 — Source : https://ex.fr/dates\n— Source (statut) : https://ex.fr/statut',
+        verif_lien: 'https://ex.fr/lien',
+    }, false);
+    // Le bloc note + lien est regroupé sous le verdict pour rester lisible
+    // quand plusieurs contributions (dates + statut) alimentent la note.
+    assert.match(html, /<div class="pop-verifnote"><small>Dates confirmées[\s\S]*Lien source<\/a><\/small><\/div>/);
+    // La note multi-ligne est rendue avec des sauts de ligne (les URL en liens cliquables).
+    assert.match(html, /ex\.fr\/dates<\/a><br>— Source \(statut\)/);
+});
+
+test('buildPopup : « Lien source » masqué quand l’URL est déjà dans la note', () => {
+    const avecNote = buildPopup({
+        ...base,
+        verif_etat: 'confirme_date',
+        verif_note: 'Dates confirmées : 2026 — Source : https://ex.fr/dates',
+        verif_lien: 'https://ex.fr/dates',
+    }, false);
+    assert.doesNotMatch(avecNote, /Lien source/);
+    assert.match(avecNote, /ex\.fr\/dates<\/a>/);
+
+    const sansNote = buildPopup({
+        ...base,
+        verif_etat: 'confirme_date',
+        verif_lien: 'https://ex.fr/lien',
+    }, false);
+    assert.match(sansNote, /Lien source/);
+    assert.match(sansNote, /href="https:\/\/ex.fr\/lien"/);
+});
+
 test('anneeLabel : plage, année seule, début inconnu, aucune année', () => {
     assert.equal(anneeLabel({ annee_debut: 2020, annee_fin: 2023 }), '2020–2023');
     assert.equal(anneeLabel({ annee_debut: 2020 }), '2020');

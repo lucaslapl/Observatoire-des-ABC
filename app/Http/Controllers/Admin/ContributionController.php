@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contribution;
+use App\Services\ContributionAnonymeService;
 use App\Services\ContributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,63 @@ class ContributionController extends Controller
         // Message informatif du retrait, quand le service en produit un
         // (ex. exclusion levée par le retrait d'un signalement).
         return response()->json(['ok' => true, 'message' => $result['message'] ?? null]);
+    }
+
+    /**
+     * Valide une proposition anonyme en attente : publication immédiate
+     * via le même pipeline que l'ancienne validation manuelle (effet sur
+     * la fiche + journal d'audit), crédit « un contributeur anonyme ».
+     */
+    public function valider(ContributionService $service, int $id): JsonResponse
+    {
+        $contribution = Contribution::find($id);
+        if (! $contribution) {
+            return response()->json(['error' => 'Contribution introuvable'], 404);
+        }
+        if ($contribution->statut !== 'en_attente') {
+            return response()->json(['error' => 'Seule une proposition en attente peut être validée'], 400);
+        }
+
+        $result = $service->applyContribution($id, Auth::user()->name);
+        if (! $result['ok']) {
+            return response()->json(['error' => $result['error']], 422);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Refuse une proposition anonyme en attente : une ou plusieurs raisons
+     * choisies dans la liste fermée, reformulation publique facultative.
+     * Les raisons sont affichées telles quelles au public (historique des
+     * contributions, lien de suivi) ; tout refus est tracé au journal
+     * d'audit. Aucun email au contributeur : il suit sa proposition via
+     * l'historique public.
+     */
+    public function refuser(Request $request, ContributionAnonymeService $service, int $id): JsonResponse
+    {
+        $contribution = Contribution::find($id);
+        if (! $contribution) {
+            return response()->json(['error' => 'Contribution introuvable'], 404);
+        }
+        if ($contribution->statut !== 'en_attente') {
+            return response()->json(['error' => 'Seule une proposition en attente peut être refusée'], 400);
+        }
+
+        $validated = $request->validate([
+            'raisons' => ['required', 'array', 'min:1'],
+            'raisons.*' => [Rule::in(array_keys(ContributionAnonymeService::RAISONS_REFUS))],
+            'note' => ['sometimes', 'nullable', 'string', 'max:500'],
+        ]);
+
+        $service->refuser(
+            $contribution,
+            Auth::user()->name,
+            $validated['raisons'],
+            isset($validated['note']) && $validated['note'] !== '' ? $validated['note'] : null,
+        );
+
+        return response()->json(['ok' => true]);
     }
 
     /**

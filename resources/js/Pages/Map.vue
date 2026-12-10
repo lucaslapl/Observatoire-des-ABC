@@ -235,6 +235,10 @@ const seoJsonLd = computed(() => {
                                 <div class="mt-1">
                                     <Link class="alt" href="/login">Déjà inscrit ? Connectez-vous pour retrouver vos contributions.</Link>
                                 </div>
+                                <p class="mt-2 mb-0">
+                                    Pas de compte ? Vous pouvez aussi proposer une correction depuis la fiche
+                                    d'un projet : elle sera <strong>validée par un modérateur avant publication</strong>.
+                                </p>
                             </template>
                             <template v-else>
                                 <Link class="btn btn-success btn-sm" href="/proposer-abc">Proposer un ABC manquant</Link>

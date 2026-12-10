@@ -77,3 +77,7 @@
     font-weight: 600;
     color: #2d6a4f;
 }
+
+/* Page /carte : conteneur plein écran (le bandeau « contribuer » s'appuie
+   uniquement sur les classes Bootstrap globales). */
+.carte-page { min-height: 100vh; }
