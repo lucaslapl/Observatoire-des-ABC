@@ -72,10 +72,15 @@ export function buildPopup(p, isAdmin) {
         : srcFr;
     const v = VERDICT[p.verif_etat];
     const confirme = v && ['confirme_termine', 'confirme_en_cours', 'toujours_a_venir', 'confirme_date', 'statut_inconnu'].includes(p.verif_etat);
+    // Note et lien de vérification regroupés sous le verdict (bordure latérale)
+    // : avec plusieurs contributions (dates + statut), chaque ligne reste lisible.
+    // « Lien source » n'est affiché que s'il n'est pas déjà cité dans la note.
+    const lienDejaDansNote = !!(p.verif_lien && p.verif_note && p.verif_note.includes(p.verif_lien));
+    const verifDetail = (p.verif_note ? `<small>${noteHtml(p.verif_note)}</small>` : '')
+        + (p.verif_lien && !lienDejaDansNote ? `<br><small><a href="${p.verif_lien.replace(/"/g, '&quot;')}" target="_blank" rel="noopener">Lien source</a></small>` : '');
     const verifNote = v
         ? `<br><b style="color:${v.color}">${v.label}</b>` +
-        (p.verif_note ? `<br><small>${noteHtml(p.verif_note)}</small>` : '') +
-        (p.verif_lien ? `<br><small><a href="${p.verif_lien.replace(/"/g, '&quot;')}" target="_blank" rel="noopener">Lien source</a></small>` : '')
+        (verifDetail ? `<div class="pop-verifnote">${verifDetail}</div>` : '')
         : '';
     const info = [
         `<b>${titreHtml(p)}</b><br>${p.commune}${p.departement ? ' (' + p.departement + ')' : ''}<br>`,

@@ -25,7 +25,7 @@ class ContributionDiff
         $verification = Verification::query()->where('projet_id', $c->projet_id)->first();
         $projet = Projet::query()->find($c->projet_id);
 
-        return match ($c->type) {
+        $lignes = match ($c->type) {
             'statut' => [[
                 'champ' => 'Statut',
                 'actuel' => self::statutActuel($verification, $projet),
@@ -65,6 +65,20 @@ class ContributionDiff
                 'propose' => '—',
             ]],
         };
+
+        // Les types « statut », « date_debut » et « structure_porteuse » portent
+        // une source proposée : l'afficher, sinon la modération ne voit que
+        // l'ancienne source de la fiche (verdict actuel) et valide à l'aveugle.
+        $sourceProposee = trim((string) ($payload['source'] ?? ''));
+        if (in_array($c->type, ['statut', 'date_debut', 'structure_porteuse'], true) && $sourceProposee !== '') {
+            $lignes[] = [
+                'champ' => 'Source',
+                'actuel' => $verification?->lien ?: '—',
+                'propose' => $sourceProposee,
+            ];
+        }
+
+        return $lignes;
     }
 
     private static function statutActuel(?Verification $v, ?Projet $p): string

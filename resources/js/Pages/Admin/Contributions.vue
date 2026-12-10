@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AdminLayout from '../../Components/Admin/AdminLayout.vue';
@@ -18,6 +18,9 @@ const props = defineProps({
     // Message des liens Valider/Refuser des mails de notification (URLs
     // signées) : validee | deja | refuser | erreur.
     mail: { type: String, default: '' },
+    // Proposition ciblée par le bouton « Refuser » du mail : son formulaire
+    // de refus s'ouvre directement.
+    mailCid: { type: Number, default: null },
     // Raisons de refus sélectionnables (code => libellé public).
     raisonsRefus: { type: Object, default: () => ({}) },
 });
@@ -119,6 +122,14 @@ const ouvrirRefus = (c) => {
     refus.message = '';
     refus.ok = true;
 };
+
+// Arrivée depuis le bouton « Refuser » d'un mail de notification : le
+// formulaire de refus de la proposition visée s'ouvre directement.
+watch(() => [props.mail, props.mailCid], () => {
+    if (props.mail !== 'refuser' || !props.mailCid) return;
+    const c = cards.value.find((x) => x.id === props.mailCid && x.statut === 'en_attente');
+    if (c) ouvrirRefus(c);
+}, { immediate: true });
 
 const envoyerRefus = async (c) => {
     if (refus.id == null || refus.sending) return;

@@ -96,9 +96,10 @@ class ContributionAnonymeRecue extends Mailable
                 <a href="{$refuser}" style="background: #b91c1c; color: #fff; padding: 10px 18px; border-radius: 6px; text-decoration: none;">Refuser</a>
             </p>
             <p style="color: #6b7280; font-size: 13px;">
-                Ces liens expirent dans 7 jours et ne fonctionnent qu'une fois (la proposition
-                ne peut être traitée deux fois). Le bouton « Refuser » ouvre la file d'attente
-                du panneau d'administration pour choisir la ou les raisons du refus.
+                Ces liens expirent dans 7 jours. Une proposition ne peut être traitée qu'une
+                fois : une fois validée ou refusée, tout clic ultérieur affiche « déjà traitée ».
+                Le bouton « Refuser » ouvre la file d'attente du panneau d'administration
+                avec le formulaire de refus de cette proposition directement ouvert.
                 Vous pouvez aussi modérer depuis <a href="{route('admin.contributions')}?statut=en_attente">le panneau</a>.
             </p>
         </body>

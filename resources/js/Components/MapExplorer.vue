@@ -917,6 +917,8 @@ html, body { margin: 0; }
 .map-tooltip .pop-title:hover { color: #fff; text-decoration: underline; }
 .pop-title { color: inherit; text-decoration: none; }
 .pop-title:hover { color: #14532d; text-decoration: underline; }
+.pop-verifnote { margin-top: 2px; padding-left: 8px; border-left: 2px solid #e2e8f0; line-height: 1.45; }
+.pop-verifnote small { color: #475569; }
 .pop-contrib { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
 .pop-contrib .contrib-toggle {
     border: 1px solid #cbd5e1; background: #fff; color: #14532d;

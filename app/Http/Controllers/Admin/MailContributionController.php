@@ -47,8 +47,9 @@ class MailContributionController extends Controller
         }
 
         // Le choix des raisons de refus se fait dans le panneau : on
-        // atterrit sur la file « En attente », ancre sur la proposition.
-        return $this->retour('refuser');
+        // atterrit sur la file « En attente » avec le formulaire de refus
+        // directement ouvert sur la proposition (paramètre cid).
+        return $this->retour('refuser', $id);
     }
 
     /**
@@ -63,8 +64,13 @@ class MailContributionController extends Controller
         return $user;
     }
 
-    private function retour(string $mail): RedirectResponse
+    private function retour(string $mail, ?int $cid = null): RedirectResponse
     {
-        return redirect()->to('/admin/contributions?statut=en_attente&mail='.$mail);
+        $url = '/admin/contributions?statut=en_attente&mail='.$mail;
+        if ($cid !== null) {
+            $url .= '&cid='.$cid;
+        }
+
+        return redirect()->to($url);
     }
 }

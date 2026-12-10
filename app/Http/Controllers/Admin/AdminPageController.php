@@ -130,6 +130,9 @@ class AdminPageController extends Controller
             'contributions' => $contributions,
             'statut' => $statut,
             'mail' => (string) $request->query('mail', ''),
+            // id de la proposition ciblée par le bouton « Refuser » du mail :
+            // le panneau ouvre directement son formulaire de refus.
+            'mailCid' => (int) $request->query('cid', 0) ?: null,
             'raisonsRefus' => ContributionAnonymeService::RAISONS_REFUS,
             'counts' => [
                 'toutes' => (int) $counts->toutes,

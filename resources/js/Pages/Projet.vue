@@ -26,6 +26,11 @@ const estAdmin = computed(() => Array.isArray(user.value?.roles) && user.value.r
 // immédiatement, sans passer par la modération.
 const peutTrancher = computed(() => Array.isArray(user.value?.roles)
     && (user.value.roles.includes('admin') || user.value.roles.includes('moderateur')));
+// Le lien de vérification n'est affiché que s'il n'est pas déjà cité dans la note.
+const lienVerifAffichable = computed(() => {
+    const v = props.projet.verification || {};
+    return !!(v.lien && !(v.note && v.note.includes(v.lien)));
+});
 
 /* Modal de correction : la saisie se fait directement sur la fiche, sans
    redirection vers /verify. Le périmètre (communes de la fiche) est fourni
@@ -204,10 +209,10 @@ onBeforeUnmount(() => {
                                 <p style="white-space: pre-wrap;" class="mb-0">{{ projet.description }}</p>
                             </div>
 
-                            <div v-if="projet.verification" class="mt-3 small">
+                            <div v-if="projet.verification" class="mt-3 small" style="white-space: pre-line;">
                                 <span :class="projet.verification.etat === 'douteux' || projet.verification.etat === 'introuvable' ? 'text-danger' : 'text-success'" class="fw-semibold">{{ projet.verification.label }}</span>
-                                <template v-if="projet.verification.note">&nbsp;— {{ projet.verification.note }}</template>
-                                <template v-if="projet.verification.lien">&nbsp;(<a :href="projet.verification.lien" target="_blank" rel="noopener">lien</a>)</template>
+                                <template v-if="projet.verification.note"> — {{ projet.verification.note }}</template>
+                                <template v-if="lienVerifAffichable"><br>(<a :href="projet.verification.lien" target="_blank" rel="noopener">lien</a>)</template>
                             </div>
                             <div v-if="projet.contributeurs?.length" class="mt-3 small">
                                 <i class="bi bi-people me-1" aria-hidden="true"></i>

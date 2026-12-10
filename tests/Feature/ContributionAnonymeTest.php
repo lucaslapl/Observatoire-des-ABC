@@ -13,6 +13,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -365,6 +366,30 @@ class ContributionAnonymeTest extends TestCase
         $this->assertSame('validee', $contribution->fresh()->statut);
         $this->assertSame(1, AuditLog::where('contribution_id', $contribution->id)
             ->where('action', 'validee')->count());
+    }
+
+    public function test_url_signee_refuser_cible_la_proposition_dans_le_panneau(): void
+    {
+        $contribution = $this->propositionEnAttente();
+
+        $url = URL::temporarySignedRoute('admin.mail.contributions.refuser', now()->addDays(7), [
+            'id' => $contribution->id,
+            'pour' => $this->admin->id,
+        ]);
+
+        // Le refus ne se fait pas dans le mail : on atterrit sur la file
+        // « En attente » avec cid = la proposition, pour ouvrir le formulaire
+        // de refus directement sur elle (sans rien changer au statut).
+        $this->get($url)->assertRedirect('/admin/contributions?statut=en_attente&mail=refuser&cid='.$contribution->id);
+        $this->assertSame('en_attente', $contribution->fresh()->statut);
+
+        // La page admin reçoit mailCid : le panneau ouvre le formulaire.
+        $this->actingAs($this->admin)
+            ->get('/admin/contributions?statut=en_attente&mail=refuser&cid='.$contribution->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('mail', 'refuser')
+                ->where('mailCid', $contribution->id));
     }
 
     public function test_url_signee_invalide_pour_un_compte_non_habilite(): void
