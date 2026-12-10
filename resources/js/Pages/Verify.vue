@@ -24,8 +24,10 @@ const isAdmin = computed(() => !!user.value?.roles?.includes('admin'));
 const isModerateur = computed(() => !!user.value?.roles?.includes('moderateur'));
 // Admin et modérateur (expert de confiance) : verdict direct, sourcé.
 const peutTrancher = computed(() => isAdmin.value || isModerateur.value);
+// Membre vérifié (contributeur) : publie immédiatement, sans file.
+const peutPublier = computed(() => !!user.value?.email_verifie);
 // Membre vérifié (contributeur) : peut suggérer, pas trancher.
-const isContributeur = computed(() => !!user.value && user.value.email_verifie && !peutTrancher.value);
+const isContributeur = computed(() => peutPublier.value && !peutTrancher.value);
 
 const ETATS = {
     a_verifier: { label: 'À vérifier', cls: '' },
@@ -87,9 +89,16 @@ const surAppliquee = ({ message }) => {
     router.reload({ only: ['projets', 'compteurs'] });
 };
 
+// Proposition anonyme envoyée en file de modération : bannière d'info,
+// la fiche ne change rien tant que la modération n'a pas validé.
+const surProposee = () => {
+    fache.type = 'info';
+    fache.message = 'Proposition envoyée : elle sera vérifiée par un modérateur avant publication (suivi via le lien remis à l\'envoi).';
+};
+
 // Arrivée depuis la carte (popup « Signaler une correction ») : le projet
-// ciblé est passé en paramètre d'URL — on affiche sa ligne et, si
-// l'utilisateur connecté a le droit de contribuer, on ouvre la modale.
+// ciblé est passé en paramètre d'URL — on affiche sa ligne et on ouvre
+// la modale pour tout visiteur, avec ou sans compte vérifié.
 onMounted(async () => {
     const pid = new URLSearchParams(window.location.search).get('projet');
     const p = pid ? props.projets.find((x) => x.id === pid) : null;
@@ -103,7 +112,10 @@ onMounted(async () => {
     await nextTick();
     document.querySelector(`tr[data-projet-id="${CSS.escape(p.id)}"]`)
         ?.scrollIntoView({ block: 'center' });
-    if (user.value && user.value.email_verifie) ouvrirSuggestion(p, new URLSearchParams(window.location.search).get('type'));
+    // Arrivée depuis la carte (popup « Signaler une correction ») : le modal
+    // s'ouvre pour tout visiteur — compte vérifié (publication immédiate)
+    // comme visiteur sans compte (proposition en file de modération).
+    ouvrirSuggestion(p, new URLSearchParams(window.location.search).get('type'));
 });
 
 // Modal de verdict (admin / modérateur), même principe.
@@ -377,10 +389,11 @@ const save = async (p, f) => {
 
             <div v-if="!user" class="alert alert-info py-2">
                 <i class="bi bi-person-plus me-1" aria-hidden="true"></i>
-                Vous consultez la liste publique des projets à vérifier.
+                Vous consultez la liste publique des projets à vérifier. Vous pouvez
+                suggérer une correction sans compte : elle sera vérifiée par un
+                modérateur avant publication.
                 <a href="/register?raison=contribution">Créez un compte</a> ou
-                <a href="/login">connectez-vous</a> pour publier une correction :
-                elle sera appliquée immédiatement à la fiche.
+                <a href="/login">connectez-vous</a> pour la publier immédiatement et être crédité.
             </div>
 
             <div v-if="fache.message" class="alert alert-dismissible fade show pb-2 pt-2" :class="'alert-' + (fache.type || 'info')" role="alert">
@@ -449,7 +462,7 @@ const save = async (p, f) => {
                             <th>Motif</th>
                             <th>Recherche</th>
                             <th v-if="peutTrancher">Verdict</th>
-                            <th v-if="user">Suggestion</th>
+                            <th>Suggestion</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -505,11 +518,14 @@ const save = async (p, f) => {
                                     <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{{ formatDate(p.verifie_le) }}<template v-if="p.verifie_par"> · {{ p.verifie_par }}</template>
                                 </div>
                             </td>
-                            <td v-if="user">
-                                <template v-if="!user.email_verifie">
+                            <td>
+                                <template v-if="user && !peutPublier">
                                     <div class="small text-muted">
-                                        Vérifiez votre adresse email (lien reçu à l'inscription) pour pouvoir envoyer une suggestion.
+                                        Vérifiez votre adresse email pour publier une correction immédiate.
                                     </div>
+                                    <button type="button" class="btn btn-sm btn-outline-success mt-1" @click="ouvrirSuggestion(p)">
+                                        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer sans compte
+                                    </button>
                                 </template>
                                 <button v-else type="button" class="btn btn-sm btn-outline-success" @click="ouvrirSuggestion(p)">
                                     <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>{{ peutTrancher ? 'Appliquer une correction' : 'Suggérer une correction' }}
@@ -806,9 +822,11 @@ const save = async (p, f) => {
                 v-if="suggOuvert"
                 :projet="suggOuvert"
                 :peut-trancher="peutTrancher"
+                :anonyme="!peutPublier"
                 :type-initial="suggTypeInitial"
                 @fermer="fermerSuggestion"
                 @appliquee="surAppliquee"
+                @proposee="surProposee"
             />
         </div>
     </Layout>

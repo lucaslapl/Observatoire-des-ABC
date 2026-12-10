@@ -506,8 +506,10 @@ async function onDocClick(e) {
     }
     const suggest = e.target.closest('[data-suggest]');
     if (suggest) {
-        // Le formulaire de suggestion vit désormais sur /verify (compte requis) :
-        // on y redirige directement sur le projet ciblé par la correction.
+        // Le formulaire de suggestion vit sur /verify, ouvert à tout
+        // visiteur : compte vérifié = publication immédiate, sans compte =
+        // proposition en file de modération. On y redirige directement sur
+        // le projet ciblé par la correction.
         e.preventDefault();
         const pid = suggest.closest('[data-sugg]').dataset.pid;
         router.visit('/verify', { data: { projet: pid } });
