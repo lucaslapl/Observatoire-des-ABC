@@ -4,7 +4,6 @@ import { Link, usePage } from '@inertiajs/vue3';
 import Seo from '../Components/Seo.vue';
 import MapExplorer from '../Components/MapExplorer.vue';
 import ConsentBanner from '../Components/ConsentBanner.vue';
-import InfoBanner from '../Components/InfoBanner.vue';
 
 defineProps({
     meta: {
@@ -38,7 +37,9 @@ const fermerBandeau = () => {
             title="Carte des Atlas de la Biodiversité Communale (ABC)"
             description="Carte interactive complète des Atlas de la Biodiversité Communale (ABC) en France : filtres par statut, région, période et commune, légende détaillée."
         />
-        <InfoBanner />
+        <!-- Pas de bandeau de signalement de bug ici : la page /carte a déjà
+             son propre bandeau « contribuer » (et le lien Contact reste dans
+             le pied de page des autres pages via Layout). -->
         <div
             v-if="!bandeauMasque"
             class="alert alert-success rounded-0 mb-0 d-flex align-items-center gap-2"
