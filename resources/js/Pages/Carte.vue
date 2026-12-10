@@ -39,28 +39,28 @@ const fermerBandeau = () => {
             description="Carte interactive complète des Atlas de la Biodiversité Communale (ABC) en France : filtres par statut, région, période et commune, légende détaillée."
         />
         <InfoBanner />
+        <div
+            v-if="!bandeauMasque"
+            class="alert alert-success rounded-0 mb-0 d-flex align-items-center gap-2"
+            role="region"
+            aria-label="Contribuer à l'Observatoire"
+        >
+            <i class="bi bi-pencil-square flex-shrink-0" aria-hidden="true"></i>
+            <span class="flex-grow-1">
+                Une erreur sur un projet ? Ouvrez sa fiche depuis la carte (« Signaler une correction ») :
+                la correction peut être proposée <strong>avec ou sans compte</strong> — sans compte,
+                elle est <strong>validée par un modérateur avant publication</strong>.
+                <template v-if="!authUser">
+                    <Link class="btn btn-light btn-sm ms-2" href="/register?raison=contribution">Créer un compte</Link>
+                    pour publier immédiatement et être crédité.
+                </template>
+                <template v-else>
+                    <Link class="btn btn-outline-light btn-sm ms-2" href="/profil">Gérer mes contributions</Link>
+                </template>
+            </span>
+            <button type="button" class="btn-close flex-shrink-0" aria-label="Masquer ce bandeau" title="Masquer ce bandeau" @click="fermerBandeau"></button>
+        </div>
         <MapExplorer :meta="meta" :is-admin="isAdmin" :compact-legend="false" :full-page="true" />
-
-        <section v-if="!bandeauMasque" class="carte-contrib" aria-label="Contribuer">
-            <div class="carte-contrib-inner">
-                <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>
-                <p class="mb-0">
-                    Une erreur sur un projet ? Ouvrez sa fiche depuis la carte (« Signaler une correction ») :
-                    la correction peut être proposée <strong>avec ou sans compte</strong> — sans compte,
-                    elle est <strong>validée par un modérateur avant publication</strong>.
-                    <template v-if="!authUser">
-                        <Link class="btn btn-success btn-sm ms-2" href="/register?raison=contribution">Créer un compte</Link>
-                        pour publier immédiatement et être crédité.
-                    </template>
-                    <template v-else>
-                        <Link class="btn btn-outline-success btn-sm ms-2" href="/profil">Gérer mes contributions</Link>
-                    </template>
-                </p>
-                <button type="button" class="carte-contrib-close" aria-label="Masquer ce bandeau" title="Masquer ce bandeau" @click="fermerBandeau">
-                    <i class="bi bi-x-lg" aria-hidden="true"></i>
-                </button>
-            </div>
-        </section>
         <ConsentBanner />
     </div>
 </template>
