@@ -92,7 +92,8 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n ?? 0);
                 le MNHN, l'OFB ou tout autre organisme public. Pour toute question ou suggestion,
                 la page <a href="/contact">Contact</a> est à votre disposition — et si vous constatez
                 une erreur sur un projet, la meilleure façon de la signaler est de contribuer
-                directement depuis sa fiche.
+                directement depuis sa fiche, avec ou sans compte (sans compte, la proposition
+                est publiée après validation d'un modérateur).
             </p>
         </div>
     </Layout>
