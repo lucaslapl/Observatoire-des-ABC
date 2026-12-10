@@ -37,11 +37,12 @@ const site = computed(() => page.props.site || {});
             <h2>Données personnelles</h2>
             <p>
                 Ce site ne collecte des données personnelles que dans les cas suivants :
-                proposition de correction depuis la carte (adresse IP et navigateur enregistrés
-                pour la modération), envoi du <a href="/contact">formulaire de contact</a>
+                proposition de correction depuis un compte vérifié (adresse IP et navigateur
+                enregistrés pour la modération), envoi du <a href="/contact">formulaire de contact</a>
                 (nom facultatif, adresse email, message), création d'un compte membre, et
-                connexion au panneau d'administration.
-                Voir la page <a href="/confidentialite">Politique de confidentialité</a>.
+                connexion au panneau d'administration. Le canal de contribution
+                <strong>sans compte</strong> ne collecte, lui, aucune donnée personnelle :
+                voir la page <a href="/confidentialite">Politique de confidentialité</a>.
             </p>
 
             <h2>Données et licence</h2>
@@ -61,9 +62,14 @@ const site = computed(() => page.props.site || {});
                 contributions anonymes depuis son espace membre — elles apparaissent alors comme
                 « par un contributeur anonyme » — et les contributions d'un compte supprimé sont
                 anonymisées ; le journal de l'API v1 reste par ailleurs toujours anonymisé.
+                Les corrections proposées <strong>sans compte</strong> (canal anonyme) sont
+                publiées sous la même licence avec le crédit « Contributeur anonyme » — aucune
+                donnée d'identité n'étant collectée, ce crédit est la seule mention possible.
                 En proposant une correction, chaque contributeur accepte explicitement cette
                 publication sous licence : une case à cocher du formulaire le rappelle et
-                l'acceptation est enregistrée avec la contribution.
+                l'acceptation est enregistrée avec la contribution. L'historique complet des
+                propositions, leurs statuts et les motifs de refus figurent sur
+                <Link href="/contributions">l'historique public des contributions</Link>.
             </p>
             <h2>Code source</h2>
             <p>

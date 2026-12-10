@@ -7,6 +7,7 @@ import { VERDICT } from '../../map/constants.js';
 defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     journalVerifications: { type: Object, required: true },
     journalFusions: { type: Object, required: true },
     journalRenommages: { type: Object, required: true },
@@ -17,7 +18,7 @@ const formatDateTimeFr = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleStrin
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — journaux d'audit" description="Journal des vérifications manuelles et des fusions de doublons." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
             <h1 class="h3 mb-0">Journaux d'audit</h1>

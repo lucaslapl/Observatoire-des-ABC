@@ -266,25 +266,17 @@ onBeforeUnmount(() => {
                                 </h2>
                                 <p class="small text-muted mb-0">
                                     <template v-if="peutSuggerer">Votre correction est publiée immédiatement sur la fiche et la carte ; la modération peut ensuite la retirer ou la corriger.</template>
-                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour pouvoir publier une correction.</template>
-                                    <template v-else>La création d'un compte est nécessaire pour publier une correction : <Link href="/register?raison=contribution">créez un compte</Link> ou <a href="/login">connectez-vous</a>.</template>
+                                    <template v-else-if="user">Vérifiez votre adresse email (lien reçu à l'inscription) pour publier une correction immédiate — ou proposez ci-dessous une correction sans compte, vérifiée par un modérateur avant publication.</template>
+                                    <template v-else>Vous pouvez proposer une correction sans compte : elle sera vérifiée par un modérateur avant publication. <Link href="/register?raison=contribution">Créez un compte gratuit</Link> pour la publier immédiatement et être crédité.</template>
                                 </p>
                             </div>
                             <button
-                                v-if="peutSuggerer"
                                 type="button"
                                 class="btn btn-outline-success btn-sm text-nowrap"
                                 @click="ouvrirCorrection()"
                             >
                                 <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
                             </button>
-                            <Link
-                                v-else
-                                class="btn btn-outline-success btn-sm text-nowrap"
-                                href="/register?raison=contribution"
-                            >
-                                <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Suggérer une correction
-                            </Link>
                             <button
                                 v-if="peutSuggerer"
                                 type="button"
@@ -363,6 +355,7 @@ onBeforeUnmount(() => {
                 v-if="correctionOuvert"
                 :projet="{ id: projet.id, nom: projet.nom, structure_porteuse: projet.structure_porteuse, communes: projet.communes }"
                 :peut-trancher="peutTrancher"
+                :anonyme="!peutSuggerer"
                 :type-initial="correctionType"
                 @fermer="correctionOuvert = false"
                 @appliquee="surAppliquee"

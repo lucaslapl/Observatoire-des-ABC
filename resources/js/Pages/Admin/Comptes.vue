@@ -9,6 +9,7 @@ import Pagination from '../../Components/Admin/Pagination.vue';
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     comptes: { type: Object, required: true },
     q: { type: String, default: '' },
 });
@@ -65,7 +66,7 @@ async function setModerateur(u, add) {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — comptes" description="Comptes des membres et gestion du rôle modérateur." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
             <h1 class="h3 mb-0">Comptes</h1>

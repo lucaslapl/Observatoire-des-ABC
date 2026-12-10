@@ -9,6 +9,7 @@ import { STATUT_LABEL, SRC_LABEL } from '../../map/constants.js';
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     meta: { type: Object, default: null },
 });
 
@@ -76,7 +77,7 @@ async function flushSitemap() {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — maintenance" description="Collecte des données, sauvegardes et état des sources." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
             <h1 class="h3 mb-0">Maintenance</h1>

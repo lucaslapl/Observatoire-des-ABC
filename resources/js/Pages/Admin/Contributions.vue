@@ -11,9 +11,15 @@ import { parsePayload, payloadLines } from '../../utils/contributionDisplay.js';
 const props = defineProps({
     isAdmin: { type: Boolean, default: false },
     recentes: { type: Number, default: 0 },
+    enAttente: { type: Number, default: 0 },
     contributions: { type: Object, required: true },
     statut: { type: String, default: 'validee' },
     counts: { type: Object, default: () => ({}) },
+    // Message des liens Valider/Refuser des mails de notification (URLs
+    // signées) : validee | deja | refuser | erreur.
+    mail: { type: String, default: '' },
+    // Raisons de refus sélectionnables (code => libellé public).
+    raisonsRefus: { type: Object, default: () => ({}) },
 });
 
 const ETAT_LABEL = { validee: 'publiée', retiree: 'retirée', refusee: 'refusée', annulee: 'annulée', en_attente: 'en attente' };
@@ -23,10 +29,18 @@ const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va dé
 const TYPES_MODIFIABLES = ['statut', 'date_debut', 'structure_porteuse', 'note', 'lien', 'autre'];
 
 const tabs = [
+    { key: 'en_attente', label: 'En attente' },
     { key: 'validee', label: 'Publiées' },
     { key: 'historique', label: 'Retirées / historique' },
     { key: 'toutes', label: 'Toutes' },
 ];
+
+const MESSAGES_MAIL = {
+    validee: 'Proposition validée depuis le mail : la correction est publiée sur la fiche.',
+    deja: 'Cette proposition a déjà été traitée (lien à usage unique).',
+    refuser: 'Choisissez la ou les raisons du refus dans la liste ci-dessous.',
+    erreur: "La validation a échoué : ouvrez la proposition dans le panneau pour la traiter à la main.",
+};
 
 const busy = ref(false);
 const actionMsg = ref('');
@@ -67,7 +81,7 @@ async function act(c, action) {
         const r = await axios.post(`/api/admin/contributions/${c.id}/${action}`, body);
         actionMsg.value = r.data?.message || 'Action effectuée.';
         actionOk.value = true;
-        router.reload({ only: ['contributions', 'counts', 'recentes'] });
+        router.reload({ only: ['contributions', 'counts', 'recentes', 'enAttente'] });
     } catch (e) {
         actionMsg.value = 'Erreur : ' + errMsg(e);
         actionOk.value = false;
@@ -75,6 +89,62 @@ async function act(c, action) {
         busy.value = false;
     }
 }
+
+/* File d'attente des propositions anonymes : validation (publication
+   immédiate via le pipeline standard, crédit « un contributeur anonyme »)
+   et refus motivé (raisons affichées telles quelles au public). */
+const refus = reactive({ id: null, sending: false, message: '', ok: true, raisons: [], note: '' });
+
+const validerAttente = async (c) => {
+    if (busy.value) return;
+    busy.value = true;
+    actionMsg.value = '';
+    try {
+        await axios.post(`/api/admin/contributions/${c.id}/valider`);
+        actionMsg.value = 'Proposition validée : la correction est publiée sur la fiche (crédit « un contributeur anonyme »).';
+        actionOk.value = true;
+        router.reload({ only: ['contributions', 'counts', 'recentes', 'enAttente'] });
+    } catch (e) {
+        actionMsg.value = 'Erreur : ' + errMsg(e);
+        actionOk.value = false;
+    } finally {
+        busy.value = false;
+    }
+};
+
+const ouvrirRefus = (c) => {
+    refus.id = c.id;
+    refus.raisons = [];
+    refus.note = '';
+    refus.message = '';
+    refus.ok = true;
+};
+
+const envoyerRefus = async (c) => {
+    if (refus.id == null || refus.sending) return;
+    if (refus.raisons.length === 0) {
+        refus.ok = false;
+        refus.message = 'Choisissez au moins une raison de refus.';
+        return;
+    }
+    refus.sending = true;
+    refus.message = '';
+    try {
+        await axios.post(`/api/admin/contributions/${c.id}/refuser`, {
+            raisons: refus.raisons,
+            note: refus.note.trim() || null,
+        });
+        refus.id = null;
+        actionMsg.value = 'Proposition refusée : les raisons sont visibles sur l\'historique public des contributions.';
+        actionOk.value = true;
+        router.reload({ only: ['contributions', 'counts', 'recentes', 'enAttente'] });
+    } catch (e) {
+        refus.ok = false;
+        refus.message = 'Erreur : ' + errMsg(e);
+    } finally {
+        refus.sending = false;
+    }
+};
 
 /* Édition d'une contribution publiée (types simples) : le payload corrigé
    est renvoyé à /modifier, le back recalcule l'effet sur la fiche. */
@@ -192,7 +262,7 @@ const envoyerEdition = async () => {
 </script>
 
 <template>
-    <AdminLayout :is-admin="isAdmin" :recentes="recentes">
+    <AdminLayout :is-admin="isAdmin" :recentes="recentes" :en-attente="enAttente">
         <Seo noindex title="Administration — contributions" description="Registre des contributions publiées de l'Observatoire des ABC." />
         <div class="d-flex flex-wrap align-items-baseline gap-2 mb-1">
             <h1 class="h3 mb-0">Contributions</h1>
@@ -201,7 +271,10 @@ const envoyerEdition = async () => {
         <p class="text-muted small mb-3">
             Les contributions des inscrits vérifiés sont publiées immédiatement, sans file de modération.
             Vous pouvez les corriger ou les retirer a posteriori ; toute action est journalisée dans les journaux d'audit.
+            Les propositions anonymes (sans compte), elles, attendent une validation ou un refus motivé dans l'onglet « En attente ».
         </p>
+
+        <div v-if="mail && MESSAGES_MAIL[mail]" class="alert alert-info small py-2">{{ MESSAGES_MAIL[mail] }}</div>
 
         <ul class="nav nav-tabs mb-3">
             <li v-for="t in tabs" :key="t.key" class="nav-item">
@@ -225,14 +298,27 @@ const envoyerEdition = async () => {
                 <span class="chip" :class="c.statut">{{ etatLabel(c.statut) }}</span>
                 <span class="fw-semibold">{{ c.titre || (c.type === 'nouveau_projet' ? 'Nouvel ABC proposé' : c.projet_id) }}</span>
                 <span class="text-muted small">· {{ typeLabel(c.type) }}</span>
+                <span v-if="c.reference" class="badge text-bg-light border ms-auto">réf. {{ c.reference }}</span>
             </div>
             <div class="card-body py-2">
                 <div class="small text-muted">
-                    <span v-if="c.structure_porteuse">{{ c.structure_porteuse }} · </span>
-                    IP {{ c.ip }} · {{ c.created_at }}<template v-if="c.user_agent"> · {{ c.user_agent.slice(0, 60) }}</template>
+                    <template v-if="c.ip">IP {{ c.ip }} · </template>
+                    <template v-else>Proposition anonyme (sans compte) · </template>
+                    {{ c.created_at }}<template v-if="c.user_agent"> · {{ c.user_agent.slice(0, 60) }}</template>
                 </div>
                 <div v-if="c.commentaire" class="small text-muted mt-1"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>{{ c.commentaire }}</div>
-                <div class="payload">
+
+                <!-- File d'attente : diff visuel avant/après (la valeur
+                     actuelle est lue sur la fiche au moment du rendu). -->
+                <div v-if="c.statut === 'en_attente' && c.diff" class="payload">
+                    <div v-for="(ligne, i) in c.diff" :key="i" class="mb-1">
+                        <b>{{ ligne.champ }} :</b>
+                        <span class="diff-avant">{{ ligne.actuel || '—' }}</span>
+                        <i class="bi bi-arrow-right mx-1" aria-hidden="true"></i>
+                        <span class="diff-apres">{{ ligne.propose }}</span>
+                    </div>
+                </div>
+                <div v-else class="payload">
                     <template v-for="(line, i) in c.payload" :key="i">
                         <b>{{ line.label }} :</b>
                         <a v-if="line.link" :href="line.value" target="_blank" rel="noopener">{{ line.value }}</a>
@@ -240,7 +326,10 @@ const envoyerEdition = async () => {
                         <br v-if="i < c.payload.length - 1" />
                     </template>
                 </div>
-                <div v-if="c.note_admin" class="small text-muted mt-1">Note admin : {{ c.note_admin }}</div>
+                <div v-if="c.raisons_refus_json && c.raisons_refus_json.length" class="small text-danger mt-1">
+                    <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Raisons du refus : {{ c.raisons_refus_json.map((r) => raisonsRefus[r] || r).join(' ; ') }}
+                </div>
+                <div v-if="c.note_admin" class="small text-muted mt-1">Note : {{ c.note_admin }}</div>
                 <div v-if="c.traite_par" class="small text-muted">{{ c.traite_par }} le {{ c.traite_le }}</div>
                 <div v-if="c.verif_etat && c.verif_etat !== 'a_verifier'" class="small text-muted">
                     Verdict actuel : {{ verdictLabel(c.verif_etat) }}
@@ -326,6 +415,48 @@ const envoyerEdition = async () => {
                     </div>
                 </template>
 
+                <template v-else-if="c.statut === 'en_attente'">
+                    <div class="d-flex gap-2 flex-wrap mt-2">
+                        <button
+                            class="btn btn-sm btn-success"
+                            :disabled="busy"
+                            title="Publie la correction sur la fiche (crédit « un contributeur anonyme »), via le pipeline standard : effet + journal d'audit, réversible par « Retirer »"
+                            @click="validerAttente(c)"
+                        ><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Valider et publier</button>
+                        <button
+                            class="btn btn-sm btn-danger"
+                            :disabled="busy"
+                            title="Refuse la proposition : les raisons choisies sont affichées au public sur l'historique des contributions"
+                            @click="ouvrirRefus(c)"
+                        ><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Refuser…</button>
+                        <Link class="btn btn-sm btn-outline-secondary" :href="`/contributions?statut=en_attente`" title="Historique public : le projet et le champ visés sont visibles, jamais la valeur proposée">Historique public</Link>
+                    </div>
+
+                    <div v-if="refus.id === c.id" class="border rounded-3 p-2 mt-2">
+                        <label class="form-label small mb-1">Raisons du refus <span class="text-danger">*</span> <span class="text-muted">(affichées telles quelles au public)</span></label>
+                        <div v-for="(label, code) in raisonsRefus" :key="code" class="form-check">
+                            <input
+                                :id="`refus-${c.id}-${code}`" class="form-check-input" type="checkbox"
+                                :value="code" v-model="refus.raisons"
+                            />
+                            <label class="form-check-label small" :for="`refus-${c.id}-${code}`">
+                                {{ label }}<template v-if="code === 'inapproprie_spam'"> — affichage public générique, sans reproduire le contenu</template>
+                            </label>
+                        </div>
+                        <label class="form-label small mb-1 mt-2">
+                            Reformulation publique <span class="text-muted">(facultative, max 500 caractères — sobre, aucun élément personnel)</span>
+                        </label>
+                        <textarea class="form-control form-control-sm" rows="2" maxlength="500" v-model="refus.note"></textarea>
+                        <div v-if="refus.message" class="small mt-2" :class="refus.ok ? 'text-success' : 'text-danger'">{{ refus.message }}</div>
+                        <div class="d-flex gap-2 flex-wrap mt-2">
+                            <button class="btn btn-sm btn-danger" :disabled="refus.sending" @click="envoyerRefus(c)">
+                                {{ refus.sending ? 'Envoi…' : 'Confirmer le refus' }}
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" @click="refus.id = null">Annuler</button>
+                        </div>
+                    </div>
+                </template>
+
                 <div v-else-if="c.statut === 'validee'" class="d-flex gap-2 flex-wrap mt-2">
                     <button
                         v-if="c.modifiable"
@@ -386,6 +517,9 @@ const envoyerEdition = async () => {
     border: 1px solid #e9ecef;
 }
 .payload b { color: #0f172a; }
+/* Diff avant/après des propositions en attente. */
+.diff-avant { color: #b91c1c; text-decoration: line-through; }
+.diff-apres { color: #14532d; font-weight: 600; }
 .foot {
     margin-top: 20px;
     font-size: 12px;

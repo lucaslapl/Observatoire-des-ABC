@@ -19,11 +19,13 @@ const site = computed(() => page.props.site || {});
 
             <h2>Ce que nous collectons</h2>
             <p>
-                La consultation de la carte ne nécessite aucune donnée personnelle. Les propositions
-                (correction sur une fiche, ajout d'un ABC manquant) exigent un compte dont l'adresse email
-                est vérifiée ; vous pouvez y ajouter un commentaire si vous le souhaitez.
+                La consultation de la carte ne nécessite aucune donnée personnelle. L'ajout d'un ABC
+                manquant exige un compte dont l'adresse email est vérifiée ; une correction sur une
+                fiche peut être proposée soit depuis un compte vérifié (publication immédiate),
+                soit <strong>sans compte</strong> (canal anonyme, voir ci-dessous).
                 À des fins de modération (lutte contre le spam et les propositions malveillantes), l'adresse IP
-                et le type de navigateur (user-agent) sont enregistrées avec chaque proposition.
+                et le type de navigateur (user-agent) sont enregistrées avec chaque proposition de compte vérifié ;
+                sur le canal anonyme, seule une empreinte irréversible de l'IP est conservée 30 jours.
             </p>
             <p>
                 Le <a href="/contact">formulaire de contact</a> collecte une adresse email (obligatoire),
@@ -34,6 +36,25 @@ const site = computed(() => page.props.site || {});
                 stocke uniquement : un nom d'utilisateur, une adresse email (vérifiée par envoi d'un
                 lien) et un mot de passe haché. Les contributions soumises depuis un compte sont
                 associées à celui-ci pour en faciliter la modération et le suivi.
+            </p>
+
+            <h2>Contributions sans compte (canal anonyme)</h2>
+            <p>
+                Vous pouvez proposer une correction sur une fiche ABC <strong>sans créer de compte</strong>.
+                Ce canal ne collecte <strong>aucune donnée personnelle</strong> : ni nom, ni email, ni compte.
+                Votre proposition est mise en file et publiée uniquement après validation par un
+                modérateur ; si elle est validée, elle porte le crédit « Contributeur anonyme ».
+                Vous la suivez via un lien individuel à jeton aléatoire (numéro de référence remis
+                à l'envoi) et l'<a href="/contributions">historique public des contributions</a>.
+            </p>
+            <p>
+                Aucune adresse IP n'est enregistrée en clair sur ce canal : seule une empreinte
+                irréversible (HMAC avec un secret applicatif) est conservée pendant 30 jours
+                pour le seul plafond anti-spam, puis purgée automatiquement. Elle ne figure
+                jamais dans le journal d'audit, les exports, l'API ni les pages publiques.
+                Aucun email ne vous est envoyé, aucune donnée ne permet de vous identifier ou
+                de vous contacter. Un captcha maison (petite opération arithmétique) protège le
+                formulaire, sans service tiers ni cookie supplémentaire.
             </p>
 
             <h2>Comptes et suppression</h2>
@@ -85,7 +106,9 @@ const site = computed(() => page.props.site || {});
             <h2>Conservation des données</h2>
             <p>
                 Les contributions et leurs métadonnées de modération (adresse IP, user-agent) sont conservées
-                pendant toute la durée nécessaire à la modération des propositions. Les comptes sont conservés
+                pendant toute la durée nécessaire à la modération des propositions. L'empreinte d'IP du canal
+                anonyme est purgée automatiquement après 30 jours (aucune donnée ne pouvant vous identifier
+                n'est conservée au-delà). Les comptes sont conservés
                 jusqu'à leur suppression par leur titulaire. Les messages de contact sont conservés le temps de
                 leur traitement, dans la boîte mail du destinataire.
             </p>
