@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ActualiteController;
 use App\Http\Controllers\Admin\AdminPageController;
+use App\Http\Controllers\Admin\MailContributionController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\ProfilController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ContributionHistoriqueController;
 use App\Http\Controllers\FeedController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PatrimoineController;
@@ -47,6 +49,10 @@ Route::get('/robots.txt', fn () => response(
         'Disallow: /reset-password',
         'Disallow: /verification-email',
         'Disallow: /verify-email',
+        // Liens de suivi individuels à jeton des propositions anonymes :
+        // des URLs à jeton ne doivent pas être parcourues par un robot
+        // (elles sont de toute façon en noindex).
+        'Disallow: /contributions/suivi/',
         // /verify (worklist publique de vérification) reste indexé :
         // gage de transparence assumé sur la méthode de l'Observatoire.
         '',
@@ -101,6 +107,23 @@ Route::get('/a-propos', [PageController::class, 'aPropos'])->name('a-propos');
 Route::get('/faq', [PageController::class, 'faq'])->name('faq');
 Route::get('/mentions-legales', [PageController::class, 'mentionsLegales'])->name('mentions-legales');
 Route::get('/confidentialite', [PageController::class, 'confidentialite'])->name('confidentialite');
+
+// Historique public des contributions (inscrits et anonymes) et lien de
+// suivi individuel à jeton des propositions anonymes. Pages noindex :
+// elles ne rejoignent pas le sitemap, et le robots.txt écarte /contributions/suivi/.
+Route::get('/contributions', [ContributionHistoriqueController::class, 'index'])->name('contributions.index');
+Route::get('/contributions/suivi/{token}', [ContributionHistoriqueController::class, 'suivi'])
+    ->where('token', '[A-Za-z0-9]{20,64}')->name('contributions.suivi');
+
+// Boutons Valider / Refuser des mails de notification de proposition
+// anonyme : URLs signées à usage unique (expiration 7 jours). Hors
+// groupe auth : c'est la signature (et le compte destinataire, toujours
+// habilité) qui porte l'autorisation, pas la session. « pour » =
+// identifiant du destinataire du mail, pour créditer l'action.
+Route::get('/admin/mail/contributions/{id}/valider/{pour}', [MailContributionController::class, 'valider'])
+    ->middleware('signed')->name('admin.mail.contributions.valider');
+Route::get('/admin/mail/contributions/{id}/refuser/{pour}', [MailContributionController::class, 'refuser'])
+    ->middleware('signed')->name('admin.mail.contributions.refuser');
 
 // Page « API & réutilisation » : le chemin /api n'est pas utilisé par les
 // routes API (elles vivent sous /api/v1 et /api/{ancien}).

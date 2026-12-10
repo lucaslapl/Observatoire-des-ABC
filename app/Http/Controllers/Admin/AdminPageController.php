@@ -9,8 +9,10 @@ use App\Models\Contribution;
 use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Models\User;
+use App\Services\ContributionAnonymeService;
 use App\Services\MarkdownService;
 use App\Services\StatsService;
+use App\Support\ContributionDiff;
 use App\Support\LocalTime;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -41,10 +43,16 @@ class AdminPageController extends Controller
         return [
             'isAdmin' => auth()->user()->hasRole('admin'),
             // Signal de surveillance : contributions publiées au cours des
-            // 24 dernières heures (il n'y a plus de file de modération).
+            // 24 dernières heures (modération a posteriori des inscrits).
             'recentes' => Contribution::query()
                 ->where('statut', 'validee')
                 ->where('created_at', '>=', now()->subDay())
+                ->count(),
+            // File d'attente des propositions anonymes à modérer : badge du
+            // menu (les propositions sans compte ne sont publiées qu'après
+            // validation).
+            'enAttente' => Contribution::query()
+                ->where('statut', 'en_attente')
                 ->count(),
         ];
     }
@@ -59,7 +67,7 @@ class AdminPageController extends Controller
     public function contributions(Request $request): Response
     {
         $statut = (string) $request->query('statut', 'validee');
-        if (! in_array($statut, ['validee', 'historique', 'toutes'], true)) {
+        if (! in_array($statut, ['en_attente', 'validee', 'historique', 'toutes'], true)) {
             $statut = 'validee';
         }
 
@@ -73,8 +81,16 @@ class AdminPageController extends Controller
                 'verifications.etat as verif_etat',
                 'verifications.note as verif_note',
                 'verifications.lien as verif_lien',
-            ])
-            ->orderByDesc('contributions.created_at');
+            ]);
+
+        if ($statut === 'en_attente') {
+            // File de modération des propositions anonymes : tri par
+            // ancienneté, la plus vieille d'abord.
+            $query->where('contributions.statut', 'en_attente')
+                ->orderBy('contributions.created_at');
+        } else {
+            $query->orderByDesc('contributions.created_at');
+        }
 
         if ($statut === 'validee') {
             $query->where('contributions.statut', 'validee');
@@ -89,6 +105,11 @@ class AdminPageController extends Controller
                 $row = $c->toArray();
                 $row['created_at'] = LocalTime::heure($c->created_at);
                 $row['traite_le'] = LocalTime::heure($c->traite_le);
+                // Diff avant/après de la proposition en attente : la
+                // valeur actuelle est lue sur la fiche au moment du rendu.
+                if ($c->statut === 'en_attente') {
+                    $row['diff'] = ContributionDiff::lignes($c);
+                }
 
                 return $row;
             });
@@ -99,6 +120,7 @@ class AdminPageController extends Controller
             ->toBase()
             ->selectRaw(
                 'COUNT(*) as toutes, '
+                ."SUM(CASE WHEN statut = 'en_attente' THEN 1 ELSE 0 END) as en_attente, "
                 ."SUM(CASE WHEN statut = 'validee' THEN 1 ELSE 0 END) as validee, "
                 ."SUM(CASE WHEN statut IN ('refusee', 'annulee', 'retiree') THEN 1 ELSE 0 END) as historique"
             )
@@ -107,8 +129,11 @@ class AdminPageController extends Controller
         return Inertia::render('Admin/Contributions', $this->baseProps() + [
             'contributions' => $contributions,
             'statut' => $statut,
+            'mail' => (string) $request->query('mail', ''),
+            'raisonsRefus' => ContributionAnonymeService::RAISONS_REFUS,
             'counts' => [
                 'toutes' => (int) $counts->toutes,
+                'en_attente' => (int) $counts->en_attente,
                 'validee' => (int) $counts->validee,
                 'historique' => (int) $counts->historique,
             ],
