@@ -112,15 +112,15 @@ const faqs = [
         reponse: `
             <p>
                 Depuis la fiche de chaque projet ABC, un formulaire permet de <strong>proposer une correction</strong>
-                (dates, statut, structure porteuse), et un ABC absent des sources officielles peut être
-                <strong>proposé comme manquant</strong> depuis la page
-                <a href="/proposer-abc">Proposer un ABC</a>. On peut contribuer <strong>sans créer de compte</strong> :
+                (dates, statut, structure porteuse). On peut le faire <strong>sans créer de compte</strong> :
                 la proposition est alors mise en file et <strong>publiée seulement après validation
                 par un modérateur</strong>. Avec un compte (<a href="/register">inscription ouverte</a>,
                 vérification de l'email requise, rôle de contributeur), chaque correction est
                 <strong>publiée immédiatement</strong> sur la fiche et la carte, puis contrôlée a posteriori
-                par la modération, qui peut la retirer ou la corriger. On peut aussi simplement écrire
-                via la page <a href="/contact">Contact</a>.
+                par la modération, qui peut la retirer ou la corriger. Seule la <strong>proposition d'un ABC
+                manquant</strong> (absent des sources officielles), depuis la page
+                <a href="/proposer-abc">Proposer un ABC</a>, exige un compte dont l'email est vérifié.
+                On peut aussi simplement écrire via la page <a href="/contact">Contact</a>.
             </p>
         `,
     },
