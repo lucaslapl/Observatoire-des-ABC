@@ -9,7 +9,6 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\CommuneContourController;
 use App\Http\Controllers\Api\ContributionAnonymeController;
 use App\Http\Controllers\Api\ContributionController;
-use App\Http\Controllers\Api\DiagController;
 use App\Http\Controllers\Api\DocController;
 use App\Http\Controllers\Api\GeoJsonController;
 use App\Http\Controllers\Api\MetaController;
@@ -95,7 +94,6 @@ Route::middleware('web')->group(function () {
         ->name('projets.contours');
     Route::get('/meta', [MetaController::class, 'index']);
     Route::get('/stats', [StatsController::class, 'index']);
-    Route::get('/diag', [DiagController::class, 'index']);
     Route::get('/verifications', [VerificationController::class, 'show']);
 
     Route::get('/contributions', [ContributionController::class, 'index']);

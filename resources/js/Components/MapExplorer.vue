@@ -2,7 +2,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import { router } from '@inertiajs/vue3';
-import { COLOR, METRO, DEFAULT_PALETTE_KEY, applyPalette, dStatut, fmtCount, trierParRecence, visible } from '../map/constants.js';
+import { COLOR, METRO, DEFAULT_PALETTE_KEY, applyPalette, dStatut, fmtCount, trierParRecence, visible, esc } from '../map/constants.js';
 import { buildPopup as buildPopupHtml, buildMultiRow, buildMultiHeader, titreHtml } from '../map/popupBuilders.js';
 import { exportMap as exportMapImage } from '../map/exportImage.js';
 
@@ -84,7 +84,7 @@ function renderFeature(f, onLayer) {
         fillColor: COLOR[st] || COLOR.inconnu,
         fillOpacity: 0.9,
     }).bindPopup(popupHtml(f.properties)).addTo(onLayer || layer);
-    m.bindTooltip(`<b>${p.commune}</b>`, { direction: 'top', offset: [0, -8], className: 'map-tooltip' });
+    m.bindTooltip(`<b>${esc(p.commune)}</b>`, { direction: 'top', offset: [0, -8], className: 'map-tooltip' });
     m.on('mouseover', function () { this.setStyle({ radius: 8, weight: 3 }); });
     m.on('mouseout', function () { this.setStyle({ radius: 6, weight: baseWeight, dashArray: dashes ? '1.5,3' : undefined }); });
 }
@@ -191,7 +191,7 @@ function toggleAggregate(key) {
                 dashArray: dStatut(live ? live.properties : p) === 'a_venir' ? '1.5,3' : undefined,
                 fillColor: color, fillOpacity: 0.9,
             }).addTo(grp);
-            pt.bindTooltip(`<b>${p.commune}</b>`, { direction: 'top', offset: [0, -8], className: 'map-tooltip' });
+            pt.bindTooltip(`<b>${esc(p.commune)}</b>`, { direction: 'top', offset: [0, -8], className: 'map-tooltip' });
         }
         marker.bringToFront();
         grp.eachLayer(item => { if (item instanceof L.Polyline) item.setStyle({ opacity: 0 }); else item.setStyle({ fillOpacity: 0 }); });
@@ -239,7 +239,7 @@ function buildMultiMarker(group) {
         fillColor: couleur, fillOpacity: 0.95,
     });
     const firstCommune = group[0].feats[0].properties.commune;
-    marker.bindTooltip(`<b>${count} ABC</b>${nbCommunes && count < nbCommunes ? ' · ' + nbCommunes + ' communes' : (firstCommune ? ' à ' + firstCommune : '')}`, { direction: 'top', offset: [0, -14], className: 'map-tooltip' });
+    marker.bindTooltip(`<b>${count} ABC</b>${nbCommunes && count < nbCommunes ? ' · ' + nbCommunes + ' communes' : (firstCommune ? ' à ' + esc(firstCommune) : '')}`, { direction: 'top', offset: [0, -14], className: 'map-tooltip' });
     marker.bindPopup(
         header + rows +
         `<div class="multi-note">Chaque entrée conserve son propre statut et sa source. Corriger via <a href="/verify" target="_blank">la page de vérification</a>.</div>`
@@ -334,7 +334,7 @@ function apply() {
                     `<b>${titreHtml(e.feats[0].properties)}</b> — ${e.feats.length} communes`,
                     { direction: 'top', offset: [0, -12], className: 'map-tooltip', interactive: true }
                 );
-                const nomListe = e.feats.map(f => f.properties.commune);
+                const nomListe = e.feats.map(f => esc(f.properties.commune));
                 const popupCommunes = nomListe.length > 15
                     ? nomListe.slice(0, 15).join(', ') + `, … et ${nomListe.length - 15} autres`
                     : nomListe.join(', ');

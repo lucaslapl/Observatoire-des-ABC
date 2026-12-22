@@ -26,10 +26,11 @@ const estAdmin = computed(() => Array.isArray(user.value?.roles) && user.value.r
 // immédiatement, sans passer par la modération.
 const peutTrancher = computed(() => Array.isArray(user.value?.roles)
     && (user.value.roles.includes('admin') || user.value.roles.includes('moderateur')));
-// Le lien de vérification n'est affiché que s'il n'est pas déjà cité dans la note.
+// Le lien de vérification n'est affiché que s'il est en http(s) et s'il
+// n'est pas déjà cité dans la note — jamais de schéma javascript: dans un href.
 const lienVerifAffichable = computed(() => {
     const v = props.projet.verification || {};
-    return !!(v.lien && !(v.note && v.note.includes(v.lien)));
+    return !!(v.lien && /^https?:\/\//i.test(v.lien) && !(v.note && v.note.includes(v.lien)));
 });
 
 /* Modal de correction : la saisie se fait directement sur la fiche, sans

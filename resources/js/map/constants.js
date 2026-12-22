@@ -3,6 +3,14 @@
  * (couleurs, libellés, badges, filtrage des features GeoJSON).
  */
 
+/**
+ * Échappement HTML pour toute valeur injectée dans un gabarit construit
+ * en chaîne (popups et tooltips Leaflet, qui passent par innerHTML) :
+ * l'échappement Vue ne protège pas ce HTML-là.
+ */
+export const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export const COLOR = { en_cours: '#2d6a4f', a_venir: '#689f38', termine: '#8d6e63', inconnu: '#a8a29e' };
 
 /**
@@ -105,7 +113,7 @@ export function trierParRecence(a, b) {
 
 /** Badge de source : « Archives 2022 » est un instantané figé (dépréciable). */
 export function srcChip(p) {
-    const l = srcLabel(p.source);
+    const l = esc(srcLabel(p.source));
     if (p.donnees_2022 || p.source === 'wayback') {
         return `<span class="multi-badge multi-src src-stale" title="Projet figé à l'instantané de 2022 — statut possiblement obsolète">${l}</span>`;
     }
@@ -115,8 +123,7 @@ export function srcChip(p) {
 /** Bouton de suppression admin pour un projet. */
 export function delBtn(p, isAdmin) {
     if (!isAdmin) return '';
-    const nom = (p.nom || '').replace(/"/g, '&quot;');
-    return `<button type="button" class="btn-del" data-del-pid="${p.projet_id}" data-del-nom="${nom}" title="Supprimer ce projet (admin)"><i class="bi bi-trash" aria-hidden="true"></i></button>`;
+    return `<button type="button" class="btn-del" data-del-pid="${esc(p.projet_id)}" data-del-nom="${esc(p.nom || '')}" title="Supprimer ce projet (admin)"><i class="bi bi-trash" aria-hidden="true"></i></button>`;
 }
 
 export function fmtCount(n, s) {

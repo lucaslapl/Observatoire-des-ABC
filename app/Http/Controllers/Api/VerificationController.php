@@ -26,7 +26,13 @@ class VerificationController extends Controller
             'projet_id' => ['required', 'string'],
             'etat' => ['required', 'string'],
             'note' => ['nullable', 'string'],
-            'lien' => ['nullable', 'string'],
+            'lien' => ['nullable', 'string', 'max:500', function (string $attribute, mixed $value, \Closure $fail) {
+                // Scheme http/https uniquement : le lien de vérification
+                // devient un href cliquable (fiche, popups, panneau admin).
+                if ($value !== null && $value !== '' && ! ContributionService::urlHttpValide($value)) {
+                    $fail('Le lien doit être une URL valide en http ou https.');
+                }
+            }],
             'annee_debut' => ['nullable', 'integer'],
             'annee_fin' => ['nullable', 'integer'],
             'statut_suggere' => ['nullable', Rule::in(['termine', 'en_cours', 'va_debuter', 'inconnu'])],

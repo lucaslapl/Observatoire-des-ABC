@@ -116,12 +116,17 @@ Route::get('/contributions/suivi/{token}', [ContributionHistoriqueController::cl
     ->where('token', '[A-Za-z0-9]{20,64}')->name('contributions.suivi');
 
 // Boutons Valider / Refuser des mails de notification de proposition
-// anonyme : URLs signées à usage unique (expiration 7 jours). Hors
-// groupe auth : c'est la signature (et le compte destinataire, toujours
-// habilité) qui porte l'autorisation, pas la session. « pour » =
-// identifiant du destinataire du mail, pour créditer l'action.
-Route::get('/admin/mail/contributions/{id}/valider/{pour}', [MailContributionController::class, 'valider'])
+// anonyme : URLs signées (expiration 7 jours). La validation ne s'applique
+// PLUS en GET : le lien signé ouvre une page de confirmation (connexion
+// requise avec le compte destinataire « pour »), et c'est un POST
+// authentifié + CSRF qui applique la correction — un scanner de
+// messagerie ou un lien transféré ne peut plus publier sans action humaine
+// authentifiée. « pour » = identifiant du destinataire du mail, pour
+// créditer l'action et vérifier l'identité du cliqueur.
+Route::get('/admin/mail/contributions/{id}/valider/{pour}', [MailContributionController::class, 'confirmer'])
     ->middleware('signed')->name('admin.mail.contributions.valider');
+Route::post('/admin/mail/contributions/{id}/valider/{pour}', [MailContributionController::class, 'valider'])
+    ->middleware(['auth', 'verified', 'role:admin|moderateur'])->name('admin.mail.contributions.valider.confirm');
 Route::get('/admin/mail/contributions/{id}/refuser/{pour}', [MailContributionController::class, 'refuser'])
     ->middleware('signed')->name('admin.mail.contributions.refuser');
 

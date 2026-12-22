@@ -574,4 +574,17 @@ class ModerateurAccessTest extends TestCase
             (string) $verification->note_auto,
         );
     }
+
+    public function test_verdict_lien_javascript_refuse(): void
+    {
+        // Le lien d'un verdict devient un href cliquable (fiche, popups,
+        // panneau admin) : seul http/https est accepté.
+        $this->actingAs($this->moderateur)->postJson('/api/verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'confirme_termine',
+            'lien' => 'javascript:alert(1)',
+        ])->assertStatus(422)->assertJsonValidationErrors('lien');
+
+        $this->assertDatabaseCount('verifications', 0);
+    }
 }

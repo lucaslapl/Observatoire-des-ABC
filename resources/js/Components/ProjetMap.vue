@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import axios from 'axios';
-import { COLOR, DEFAULT_PALETTE_KEY, applyPalette } from '../map/constants.js';
+import { COLOR, DEFAULT_PALETTE_KEY, applyPalette, esc } from '../map/constants.js';
 
 const props = defineProps({
     projet: { type: Object, required: true },
@@ -34,7 +34,7 @@ function addMarkers() {
             fillColor: COLOR[st] || COLOR.inconnu,
             fillOpacity: 0.9,
         }).addTo(map);
-        m.bindTooltip(`<b>${c.libelle}</b>`, { direction: 'top', offset: [0, -8], className: 'abc-tooltip' });
+        m.bindTooltip(`<b>${esc(c.libelle)}</b>`, { direction: 'top', offset: [0, -8], className: 'abc-tooltip' });
         markers.push(m);
     }
 }

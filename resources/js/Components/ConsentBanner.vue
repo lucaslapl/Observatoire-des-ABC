@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import { CONSENT_REOPEN_EVENT, CONSENT_STORAGE_KEY } from '../utils/consent';
+import { CONSENT_REOPEN_EVENT, CONSENT_STORAGE_KEY, isSensitivePath } from '../utils/consent';
 
 const page = usePage();
 const tracking = page.props.site?.tracking || {};
@@ -35,7 +35,9 @@ function choose(ok) {
 }
 
 function loadMatomo() {
-    if (matomoLoaded || !tracking.matomo_url || !tracking.matomo_site_id) {
+    // Pages à secret dans l'URL (jeton de suivi, liens signés, reset de mot
+    // de passe) : ne jamais y charger le traceur, l'URL serait enregistrée.
+    if (matomoLoaded || !tracking.matomo_url || !tracking.matomo_site_id || isSensitivePath(window.location.pathname)) {
         return;
     }
     matomoLoaded = true;

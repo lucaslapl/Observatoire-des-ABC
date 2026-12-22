@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\URL;
 /**
  * Notification d'une nouvelle proposition anonyme à chaque admin et
  * modérateur actif : diff avant/après, source et boutons Valider /
- * Refuser via des URLs signées à usage unique (expiration 7 jours).
+ * Refuser via des URLs signées (expiration 7 jours).
  *
- * L'URL porte l'identifiant du destinataire (« pour ») : la validation
- * est créditée au modérateur qui clique, et le lien ne fonctionne que
- * pour un compte toujours habilité.
+ * L'URL porte l'identifiant du destinataire (« pour ») : le lien signé
+ * ouvre une page de confirmation et la validation effective est un POST
+ * authentifié réservé à ce compte (jamais appliquée en GET — ni scanner
+ * de messagerie ni lien transféré ne peuvent publier à la place du
+ * modérateur).
  */
 class ContributionAnonymeRecue extends Mailable
 {
@@ -96,8 +98,11 @@ class ContributionAnonymeRecue extends Mailable
                 <a href="{$refuser}" style="background: #b91c1c; color: #fff; padding: 10px 18px; border-radius: 6px; text-decoration: none;">Refuser</a>
             </p>
             <p style="color: #6b7280; font-size: 13px;">
-                Ces liens expirent dans 7 jours. Une proposition ne peut être traitée qu'une
-                fois : une fois validée ou refusée, tout clic ultérieur affiche « déjà traitée ».
+                Ces liens expirent dans 7 jours. Le bouton « Valider » ouvre une page de
+                confirmation : connectez-vous avec le compte destinataire de ce mail puis
+                confirmez — la correction n'est jamais publiée par le seul clic sur le lien.
+                Une proposition ne peut être traitée qu'une fois : une fois validée ou refusée,
+                tout clic ultérieur affiche « déjà traitée ».
                 Le bouton « Refuser » ouvre la file d'attente du panneau d'administration
                 avec le formulaire de refus de cette proposition directement ouvert.
                 Vous pouvez aussi modérer depuis <a href="{route('admin.contributions')}?statut=en_attente">le panneau</a>.

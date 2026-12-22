@@ -822,4 +822,24 @@ class ContributionFlowTest extends TestCase
             'par_admin' => $admin->name,
         ]);
     }
+
+    public function test_lien_javascript_refuse_canaux_inscrits(): void
+    {
+        // Un schéma javascript: ne doit jamais être stocké : il deviendrait
+        // un href cliquable (fiche, popups, panneau de modération).
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'lien',
+            'lien' => 'javascript:alert(1)',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertStatus(422)->assertJsonValidationErrors('lien');
+
+        // Une URL http(s) normale reste acceptée.
+        $this->postContribution([
+            'projet_id' => $this->projetId,
+            'type' => 'lien',
+            'lien' => 'https://exemple.fr/abc-test-ville',
+            'source' => 'https://exemple.fr/abc-test-ville',
+        ])->assertCreated();
+    }
 }

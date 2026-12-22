@@ -28,6 +28,9 @@ const props = defineProps({
 const ETAT_LABEL = { validee: 'publiée', retiree: 'retirée', refusee: 'refusée', annulee: 'annulée', en_attente: 'en attente' };
 const TYPE_LABEL = { statut: 'Statut', date_debut: 'Date de début', structure_porteuse: 'Structure porteuse', note: 'Note', lien: 'Lien', autre: 'Autre info', nouveau_projet: 'Nouvel ABC', commune_ajout: 'Ajout de commune(s)', commune_retrait: 'Retrait de commune(s)', signalement_inexistant: 'Signalement « ABC inexistant »' };
 const STATUTS = { termine: 'Terminé', en_cours: 'En cours', va_debuter: 'Va débuter', inconnu: 'Statut inconnu' };
+// Lien cliquable uniquement en http(s) : un schéma javascript: stocké ne
+// doit jamais devenir un href (cible privilégiée : les modérateurs).
+const lienSur = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
 // Types éditables depuis le panneau (même liste que ContributionService::TYPES_MODIFIABLES).
 const TYPES_MODIFIABLES = ['statut', 'date_debut', 'structure_porteuse', 'note', 'lien', 'autre'];
 
@@ -345,7 +348,7 @@ const envoyerEdition = async () => {
                 <div v-if="c.verif_etat && c.verif_etat !== 'a_verifier'" class="small text-muted">
                     Verdict actuel : {{ verdictLabel(c.verif_etat) }}
                     <template v-if="c.verif_note"> — {{ c.verif_note }}</template>
-                    <template v-if="c.verif_lien"> · <a :href="c.verif_lien" target="_blank" rel="noopener">Lien source</a></template>
+                    <template v-if="c.verif_lien"> · <a v-if="lienSur(c.verif_lien)" :href="c.verif_lien" target="_blank" rel="noopener">Lien source</a><span v-else class="text-muted">{{ c.verif_lien }}</span></template>
                 </div>
                 <div v-if="c.type === 'nouveau_projet' && c.statut === 'validee'" class="small text-info mt-1">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>

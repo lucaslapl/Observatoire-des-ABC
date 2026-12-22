@@ -316,4 +316,16 @@ class PropositionAbcTest extends TestCase
 
         $this->assertDatabaseCount('contributions', 0);
     }
+
+    public function test_lien_javascript_refuse(): void
+    {
+        // « url » seul accepterait javascript: : le schéma http/https est
+        // exigé explicitement (le lien devient cliquable sur la fiche).
+        $this->actingAs($this->contributeur)->post('/proposer-abc', [
+            ...$this->proposition(),
+            'lien' => 'javascript:alert(1)',
+        ])->assertSessionHasErrors('lien');
+
+        $this->assertDatabaseCount('contributions', 0);
+    }
 }

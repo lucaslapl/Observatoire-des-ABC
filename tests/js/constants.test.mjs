@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    visible, dStatut, fmtCount, srcChip, delBtn, srcLabel, trierParRecence,
+    visible, dStatut, fmtCount, srcChip, delBtn, srcLabel, trierParRecence, esc,
     COLOR, PALETTES, DEFAULT_PALETTE_KEY, applyPalette,
 } from '../../resources/js/map/constants.js';
 
@@ -106,4 +106,28 @@ test('trierParRecence : sans année de début = considéré le plus ancien', () 
     const sansAnnee = { annee_debut: null, statut: 'en_cours' };
     const avecAnnee = { annee_debut: 2005, statut: 'termine' };
     assert.equal(trierParRecence(avecAnnee, sansAnnee) < 0, true);
+});
+
+// -----------------------------------------------------------------
+// Sécurité : échappement HTML des gabarits injectés via innerHTML
+// -----------------------------------------------------------------
+
+test('esc : échappe & < > et guillemets doubles, null -> chaîne vide', () => {
+    assert.equal(esc('<a href="x">&'), '&lt;a href=&quot;x&quot;&gt;&amp;');
+    assert.equal(esc(null), '');
+    assert.equal(esc(undefined), '');
+    assert.equal(esc(42), '42');
+});
+
+test('srcChip : libellé de source échappé (XSS via source inconnue)', () => {
+    const html = srcChip({ source: '<img src=x onerror=alert(1)>' });
+    assert.doesNotMatch(html, /<img src=x/);
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('delBtn : nom et pid échappés', () => {
+    const html = delBtn({ projet_id: 'x"><img src=x>', nom: '<b>Y</b>' }, true);
+    assert.doesNotMatch(html, /<img src=x>/);
+    assert.doesNotMatch(html, /<b>Y<\/b>/);
+    assert.match(html, /data-del-nom="&lt;b&gt;Y&lt;\/b&gt;"/);
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    buildPopup, buildContribLink, buildMultiRow, buildMultiHeader, shortenUrl, noteHtml, titreHtml, anneeLabel,
+    buildPopup, buildContribLink, buildMultiRow, buildMultiHeader, shortenUrl, noteHtml, titreHtml, anneeLabel, safeHttpUrl,
 } from '../../resources/js/map/popupBuilders.js';
 
 const base = {
@@ -210,4 +210,81 @@ test('buildMultiHeader : compteur, communes et note admin', () => {
     assert.match(buildMultiHeader(3, 2, false), /2 communes/);
     assert.match(buildMultiHeader(3, 2, true), /multi-adminnote/);
     assert.doesNotMatch(buildMultiHeader(3, 0, false), /communes/);
+});
+
+// -----------------------------------------------------------------
+// Sécurité : XSS stockée via les contributions (échappement HTML) et
+// schémas d'URL dangereux (javascript:, data:…) dans les href.
+// -----------------------------------------------------------------
+
+test('buildPopup : structure_porteuse HTML échappée (XSS stockée)', () => {
+    const html = buildPopup({ ...base, structure_porteuse: '<img src=x onerror=alert(1)>' }, false);
+    assert.doesNotMatch(html, /<img src=x/);
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('buildPopup : commune, departement et categorie échappés', () => {
+    const html = buildPopup({
+        ...base,
+        commune: '<script>alert(1)</script>',
+        departement: '54<img src=x>',
+        categorie: '<b>gras</b>',
+    }, false);
+    assert.doesNotMatch(html, /<script>alert/);
+    assert.doesNotMatch(html, /<img src=x>/);
+    assert.doesNotMatch(html, /<b>gras<\/b>/);
+    assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test('buildPopup : source inconnue échappée', () => {
+    const html = buildPopup({ ...base, source: '<img src=x onerror=alert(1)>' }, false);
+    assert.doesNotMatch(html, /<img src=x/);
+});
+
+test('buildPopup : verif_lien javascript: jamais dans un href', () => {
+    const html = buildPopup({
+        ...base,
+        verif_etat: 'confirme_en_cours',
+        verif_lien: 'javascript:alert(1)',
+    }, false);
+    assert.doesNotMatch(html, /href="javascript:/i);
+    assert.match(html, /non cliquable/);
+});
+
+test('buildPopup : verif_lien data:, vbscript: et protocol-relatif refusés', () => {
+    for (const lien of ['data:text/html;base64,PHNjcmlwdD4=', 'vbscript:msgbox(1)', '//evil.example/x']) {
+        const html = buildPopup({ ...base, verif_etat: 'confirme_en_cours', verif_lien: lien }, false);
+        assert.ok(!html.includes(`href="${lien}"`), `href interdit pour ${lien}`);
+    }
+});
+
+test('buildPopup : années échappées dans les alertes', () => {
+    const html = buildPopup({ ...base, potentiellement_termine: true, annee_debut: '<img src=x>' }, false);
+    assert.doesNotMatch(html, /<img src=x>/);
+});
+
+test('buildContribLink : pid échappé dans data-pid', () => {
+    const html = buildContribLink('"><img src=x onerror=alert(1)>');
+    assert.doesNotMatch(html, /data-pid=""><img/);
+    assert.match(html, /data-pid="&quot;&gt;&lt;img/);
+});
+
+test('buildMultiRow : statut et années échappés', () => {
+    const html = buildMultiRow({ ...base, statut: '<img src=x>', statut_affichage: '<img src=x>', annee_debut: '2020<img>' }, false);
+    assert.doesNotMatch(html, /<img src=x>/);
+});
+
+test('safeHttpUrl : http/https acceptés, autres schémas refusés', () => {
+    assert.equal(safeHttpUrl('https://ex.fr/abc'), 'https://ex.fr/abc');
+    assert.equal(safeHttpUrl('http://ex.fr'), 'http://ex.fr');
+    assert.equal(safeHttpUrl('  https://ex.fr  '), 'https://ex.fr');
+    assert.equal(safeHttpUrl('javascript:alert(1)'), null);
+    assert.equal(safeHttpUrl('data:text/html,x'), null);
+    assert.equal(safeHttpUrl('vbscript:msgbox'), null);
+    assert.equal(safeHttpUrl('/chemin/relatif'), null);
+    assert.equal(safeHttpUrl('//evil.example/x'), null);
+    assert.equal(safeHttpUrl('pas une url'), null);
+    assert.equal(safeHttpUrl(''), null);
+    assert.equal(safeHttpUrl(null), null);
+    assert.equal(safeHttpUrl(42), null);
 });

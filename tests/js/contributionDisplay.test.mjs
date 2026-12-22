@@ -86,3 +86,17 @@ test('payloadLines : ajout de communes (meme ligne que nouveau_projet)', () => {
     ]);
 });
 
+
+test('payloadLines : lien javascript: jamais cliquable', () => {
+    assert.deepEqual(payloadLines({ lien: 'javascript:alert(1)' }), [
+        { label: 'Lien', value: 'javascript:alert(1)', link: false },
+    ]);
+    assert.deepEqual(payloadLines({ lien: 'data:text/html,x' }), [
+        { label: 'Lien', value: 'data:text/html,x', link: false },
+    ]);
+});
+
+test('payloadLines : lien http(s) cliquable', () => {
+    assert.equal(payloadLines({ lien: 'https://ex.fr' })[0].link, true);
+    assert.equal(payloadLines({ lien: 'http://ex.fr' })[0].link, true);
+});

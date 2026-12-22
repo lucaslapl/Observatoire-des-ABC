@@ -259,6 +259,9 @@ const fusionner = async () => {
 const fache = reactive({ type: '', message: '', login: false });
 
 const searchUrl = (p) => 'https://duckduckgo.com/?q=' + encodeURIComponent(p.requete);
+// Lien cliquable uniquement en http(s) : un schéma javascript: stocké ne
+// doit jamais devenir un href (cible privilégiée : les modérateurs).
+const lienSur = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
 
 const filtered = computed(() => {
     const q = sQ.value.trim().toLowerCase();
@@ -508,7 +511,7 @@ const save = async (p, f) => {
                             </td>
                             <td>
                                 <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" :href="searchUrl(p)"><i class="bi bi-search me-1" aria-hidden="true"></i>Rechercher</a>
-                                <a v-if="p.lien" class="btn btn-sm btn-outline-secondary" :href="p.lien" target="_blank" rel="noopener"><i class="bi bi-globe me-1" aria-hidden="true"></i>Lien</a>
+                                <a v-if="lienSur(p.lien)" class="btn btn-sm btn-outline-secondary" :href="p.lien" target="_blank" rel="noopener"><i class="bi bi-globe me-1" aria-hidden="true"></i>Lien</a>
                             </td>
                             <td v-if="peutTrancher">
                                 <button type="button" class="btn btn-sm" :class="p.etat === 'a_verifier' ? 'btn-outline-primary' : 'btn-outline-secondary'" @click="ouvrirVerdict(p)">

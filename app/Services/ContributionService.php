@@ -914,6 +914,31 @@ class ContributionService
     }
 
     /**
+     * URL stricte http/https pour les champs « lien » (lien officiel,
+     * lien de vérification) : la règle Laravel « url » accepte tout
+     * schéma (javascript:, data:…), il faut donc vérifier le schéma
+     * explicitement — un lien stocké devient un href cliquable dans les
+     * fiches, les popups et le panneau de modération.
+     */
+    public static function urlHttpValide(mixed $value): bool
+    {
+        if (! is_string($value)) {
+            return false;
+        }
+
+        $value = trim($value);
+        if ($value === '' || mb_strlen($value) > 500) {
+            return false;
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        return in_array(parse_url($value, PHP_URL_SCHEME), ['http', 'https'], true);
+    }
+
+    /**
      * Décode le payload d'une contribution en tableau, qu'il soit déjà
      * décodé par le cast Eloquent ou stocké en chaîne JSON brute.
      *

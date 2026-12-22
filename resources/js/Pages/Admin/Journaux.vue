@@ -15,6 +15,9 @@ defineProps({
 
 const verdictLabel = (v) => (VERDICT[v] || {}).label || v;
 const formatDateTimeFr = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleString('fr-FR') : '');
+// Lien cliquable uniquement en http(s) : un schéma javascript: stocké ne
+// doit jamais devenir un href.
+const lienSur = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
 </script>
 
 <template>
@@ -47,7 +50,7 @@ const formatDateTimeFr = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleStrin
                             {{ verdictLabel(v.etat) }}<template v-if="v.etat_avant && v.etat_avant !== v.etat">
                                 (remplace « {{ verdictLabel(v.etat_avant) }} »)</template>
                             <template v-if="v.note"> — {{ v.note }}</template>
-                            <template v-if="v.lien"> · <a :href="v.lien" target="_blank" rel="noopener">Lien source</a></template>
+                            <template v-if="v.lien"> · <a v-if="lienSur(v.lien)" :href="v.lien" target="_blank" rel="noopener">Lien source</a><span v-else class="text-muted">{{ v.lien }}</span></template>
                         </div>
                     </li>
                 </ul>

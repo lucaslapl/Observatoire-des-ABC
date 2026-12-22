@@ -31,7 +31,9 @@ export function payloadLines(payload) {
     }
     if (p.source) lines.push({ label: 'Source', value: p.source });
     if (p.note) lines.push({ label: 'Note', value: p.note });
-    if (p.lien) lines.push({ label: 'Lien', value: p.lien, link: true });
+    // Lien cliquable uniquement si l'URL est en http(s) : un schéma
+    // javascript: stocké ne doit jamais devenir un href.
+    if (p.lien) lines.push({ label: 'Lien', value: p.lien, link: /^https?:\/\//i.test(String(p.lien)) });
     if (p.texte) lines.push({ label: 'Texte', value: p.texte });
     return lines;
 }

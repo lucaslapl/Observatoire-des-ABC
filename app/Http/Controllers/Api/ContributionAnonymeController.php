@@ -59,7 +59,11 @@ class ContributionAnonymeController extends Controller
             'annee_debut_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'annee_fin_suggeree' => ['sometimes', 'integer', 'min:1990', 'max:2040'],
             'structure_porteuse' => ['sometimes', 'string', 'max:300'],
-            'lien' => ['sometimes', 'string', 'max:500'],
+            'lien' => ['sometimes', 'string', 'max:500', function (string $attribute, mixed $value, \Closure $fail) {
+                if (! ContributionService::urlHttpValide($value)) {
+                    $fail('Le lien doit être une URL valide en http ou https.');
+                }
+            }],
             'communes' => ['sometimes', 'array', 'min:1', 'max:20'],
             'communes.*.code' => ['required', 'distinct', 'regex:/^([013-9]\d|2[AB])\d{3}$/'],
             'communes.*.nom' => ['nullable', 'string', 'max:100'],

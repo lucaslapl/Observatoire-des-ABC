@@ -356,13 +356,27 @@ class ContributionAnonymeTest extends TestCase
             'pour' => $this->admin->id,
         ]);
 
-        // Première utilisation : validation effective.
-        $this->get($url)->assertRedirect();
+        // Visiteur non connecté : renvoi vers la connexion, rien n'est validé
+        // (un scanner de messagerie qui suit le lien ne publie rien).
+        $this->get($url)->assertRedirect(route('login'));
+        $this->assertSame('en_attente', $contribution->fresh()->statut);
+
+        // Compte destinataire connecté : page de confirmation, toujours rien
+        // validé tant que le POST de confirmation n'est pas envoyé.
+        $this->actingAs($this->admin)->get($url)->assertOk();
+        $this->assertSame('en_attente', $contribution->fresh()->statut);
+
+        // Confirmation en POST : validation effective, créditée au destinataire.
+        $post = fn () => $this->actingAs($this->admin)->post(route('admin.mail.contributions.valider.confirm', [
+            'id' => $contribution->id,
+            'pour' => $this->admin->id,
+        ]));
+        $post()->assertRedirect('/admin/contributions?statut=en_attente&mail=validee');
         $this->assertSame('validee', $contribution->fresh()->statut);
 
         // Deuxième utilisation (déjà traitée) : aucune erreur bloquante,
         // mais aucun effet — la proposition ne peut pas être traitée deux fois.
-        $this->get($url)->assertRedirect('/admin/contributions?statut=en_attente&mail=deja');
+        $post()->assertRedirect('/admin/contributions?statut=en_attente&mail=deja');
         $this->assertSame('validee', $contribution->fresh()->statut);
         $this->assertSame(1, AuditLog::where('contribution_id', $contribution->id)
             ->where('action', 'validee')->count());
@@ -402,7 +416,24 @@ class ContributionAnonymeTest extends TestCase
             'pour' => $visiteur->id,
         ]);
 
-        $this->get($url)->assertForbidden();
+        // Connecté avec le compte nommé dans le lien, mais sans rôle de
+        // modération : refusé.
+        $this->actingAs($visiteur)->get($url)->assertForbidden();
+
+        // Connecté avec un autre modérateur que le destinataire « pour » :
+        // refusé aussi — un lien transféré ne fonctionne pas.
+        $this->actingAs($this->admin)->get($url)->assertForbidden();
+
+        // Le POST de confirmation est refusé dans les deux cas.
+        $this->actingAs($visiteur)->post(route('admin.mail.contributions.valider.confirm', [
+            'id' => $contribution->id,
+            'pour' => $visiteur->id,
+        ]))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('admin.mail.contributions.valider.confirm', [
+            'id' => $contribution->id,
+            'pour' => $visiteur->id,
+        ]))->assertForbidden();
+
         $this->assertSame('en_attente', $contribution->fresh()->statut);
     }
 
@@ -585,5 +616,18 @@ class ContributionAnonymeTest extends TestCase
             'projet_id' => $this->projetId,
             'etat' => 'confirme_termine',
         ]);
+    }
+
+    public function test_lien_anonyme_javascript_refuse(): void
+    {
+        // Canal anonyme, type « lien » : un schéma javascript: est refusé
+        // par la validation (il deviendrait un href cliquable après
+        // validation par la modération).
+        $this->postAnonyme([
+            'type' => 'lien',
+            'lien' => 'javascript:alert(1)',
+        ])->assertStatus(422)->assertJsonValidationErrors('lien');
+
+        $this->assertDatabaseCount('contributions', 0);
     }
 }

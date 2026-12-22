@@ -5,11 +5,13 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import { isSensitivePath } from './utils/consent';
 
 // Suivi Matomo des navigations SPA (le traceur est chargé par défaut, sauf
-// refus — RGPD, voir ConsentBanner.vue).
+// refus — RGPD, voir ConsentBanner.vue). Les URL portant un secret (jeton
+// de suivi, liens signés, reset de mot de passe) ne sont jamais trackées.
 router.on('navigate', (event) => {
-    if (!window._paq) {
+    if (!window._paq || isSensitivePath(event.detail.page.url)) {
         return;
     }
     window._paq.push(['setCustomUrl', event.detail.page.url]);

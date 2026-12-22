@@ -42,7 +42,13 @@ class PropositionAbcController extends Controller
             // Codes INSEE : métropole (« 34xxx ») et Corse (« 2Axxx »/« 2Bxxx »).
             'communes.*.code' => ['required', 'distinct', 'regex:/^([013-9]\d|2[AB])\d{3}$/'],
             'communes.*.nom' => ['nullable', 'string', 'max:100'],
-            'lien' => ['required', 'string', 'max:500', 'url'],
+            // « url » seul accepterait javascript: ou data: : on exige
+            // explicitement un schéma http/https (le lien devient cliquable).
+            'lien' => ['required', 'string', 'max:500', function (string $attribute, mixed $value, \Closure $fail) {
+                if (! ContributionService::urlHttpValide($value)) {
+                    $fail('Le lien doit être une URL valide en http ou https.');
+                }
+            }],
             'commentaire' => ['nullable', 'string', 'max:2000'],
             'accepte_licence' => ['accepted'],
         ]);
