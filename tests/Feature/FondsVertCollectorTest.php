@@ -408,4 +408,86 @@ class FondsVertCollectorTest extends TestCase
         $this->assertSame(1, $result['notes_doublon_nettoyees']);
         $this->assertNull(Verification::find($projet->id)->note_auto);
     }
+
+    public function test_m41_la_dedup_worklist_ne_confond_pas_les_ligne_id(): void
+    {
+        // Une ligne 2024 déjà journalisée avec le dossier 9123.
+        AuditLog::create([
+            'action' => 'worklist_fondsvert',
+            'avant' => null,
+            'apres' => json_encode(['ligne_id' => '9123', 'annee' => 2024, 'nom' => 'ABC Ancien', 'ligne' => []]),
+            'par_admin' => 'FondsVertCollector',
+        ]);
+
+        // M41 : l'ancien LIKE '%123%' matchait le payload contenant « 9123 »
+        // et masquait cette NOUVELLE ligne 2025 au dossier 123.
+        $this->ligneFv2025('ABC de Nouveau Territoire', 'COMMUNE DE NOUVEAU', '123');
+        $this->collect();
+
+        $ids = AuditLog::where('action', 'worklist_fondsvert')->get()
+            ->map(fn ($l) => json_decode($l->apres, true)['ligne_id'])->all();
+        sort($ids);
+        $this->assertSame(['123', '9123'], $ids, 'la ligne 123 ne doit pas être masquée par la ligne 9123');
+    }
+
+    public function test_m41_meme_dossier_deux_millesimes_sont_deux_lignes(): void
+    {
+        // Même n° de dossier en 2024 (déjà journalisée) et 2025 (nouvelle) :
+        // deux lignes distinctes. L'ancien LIKE n'en journalisait qu'une.
+        AuditLog::create([
+            'action' => 'worklist_fondsvert',
+            'avant' => null,
+            'apres' => json_encode(['ligne_id' => '4242', 'annee' => 2024, 'nom' => 'ABC 2024', 'ligne' => []]),
+            'par_admin' => 'FondsVertCollector',
+        ]);
+
+        $this->ligneFv2025('ABC de Nouveau Territoire', 'COMMUNE DE NOUVEAU', '4242');
+        $this->collect();
+
+        $this->assertSame(2, AuditLog::where('action', 'worklist_fondsvert')->count());
+    }
+
+    public function test_m41_un_rattachement_ne_masque_pas_l_autre_millesime(): void
+    {
+        // Ligne 2025 en worklist, dossier 4242.
+        AuditLog::create([
+            'action' => 'worklist_fondsvert',
+            'avant' => null,
+            'apres' => json_encode([
+                'ligne_id' => '4242', 'annee' => 2025, 'nom' => 'ABC 2025',
+                'beneficiaire' => null, 'ambigu' => false,
+                'ligne' => ['montant_engage' => '1000'],
+            ]),
+            'par_admin' => 'FondsVertCollector',
+        ]);
+        $projet = Projet::create(['id' => 'abc-m41-fv', 'nom' => 'ABC M41', 'statut' => 'en_cours', 'source' => 'data.gouv']);
+
+        // Le même dossier 4242 est rattaché au millésime 2024.
+        Financement::create([
+            'project_id' => $projet->id,
+            'source' => 'fondsvert-p113-2024',
+            'ligne_id' => '4242',
+            'beneficiaire' => 'COMMUNE DE TEST',
+            'annee_financement' => 2024,
+            'ligne_brute' => [],
+        ]);
+
+        // M41 : le rattachement 2024 ne doit PAS masquer la ligne 2025
+        // (l'ancien in_array sur ligne_id seul la masquait).
+        $candidats = app(VerificationService::class)->candidatsFondsVert();
+        $this->assertCount(1, $candidats);
+        $this->assertSame('4242', $candidats[0]['ligne_id']);
+        $this->assertSame(2025, $candidats[0]['annee']);
+
+        // Le rattachement du BON millésime la masque, lui.
+        Financement::create([
+            'project_id' => $projet->id,
+            'source' => 'fondsvert-p113-2025',
+            'ligne_id' => '4242',
+            'beneficiaire' => 'COMMUNE DE TEST',
+            'annee_financement' => 2025,
+            'ligne_brute' => [],
+        ]);
+        $this->assertCount(0, app(VerificationService::class)->candidatsFondsVert());
+    }
 }

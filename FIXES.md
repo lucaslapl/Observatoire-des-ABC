@@ -2,6 +2,86 @@
 
 > ## Corrections appliquées (session du 2026-12-22)
 >
+> ### Lot 7 — « backend M31→M45 » : watchdog SSR, slugs, exports CSV, fraîcheur des sources, N+1 (M32→M45)
+>
+> - **M32** watchdog SSR fiabilisé : `SsrWatchdogCommand` ne fait rien si
+>   `inertia.ssr.enabled` est faux ; `startProcess()` vérifie le port libre,
+>   capture le code de sortie d'`exec()`, valide le PID (vivant) puis
+>   interroge `/health` dans un délai borné (8 × 500 ms) — `SUCCESS` seulement
+>   si le serveur répond, `FAILURE` + fin de log sinon. Scheduler :
+>   `ssr:watchdog` n'est planifié que si le SSR est activé, avec
+>   `withoutOverlapping()` + `onOneServer()`. Tests réécrits dont un test
+>   de bout en bout réel (faux binaire node + serveur PHP santé) et un test
+>   de planification conditionnée (env positionné avant le boot).
+> - **M33** migration `2026_08_18_000001_ensure_projets_slug` réécrite :
+>   backfill des slugs `NULL` **et** `''`, déduplication des doublons
+>   (re-slug depuis le nom du projet), recréation de l'index unique s'il
+>   manque (détecté via `Schema::getIndexes`), `down()` ne retire que ce que
+>   la migration a ajouté. Calcul de slug LOCAL (ne consulte pas
+>   `project_aliases`, absente sur les bases legacy à ce point de migration).
+>   Tests : index recréé, 4 slugs distincts, idempotence, colonne absente.
+> - **M34** `DataFixCommand::resoudreCommune()` ne tranche plus les homonymes
+>   exacts par la population : un seul candidat géocodé → accepté, plusieurs →
+>   `null` + ligne « Homonymes » → mise en vérification manuelle existante.
+> - **M35** exports CSV assainis : nouveau `App\Support\CsvSecure` (cellules
+>   commençant par `= + - @` préfixées d'une apostrophe — neutralisation des
+>   formules tableur) + écriture via **league/csv** dans `ExportService` et
+>   `VerifyCommand` (échappement RFC des `;`, guillemets, CRLF — l'ancien
+>   `implode(';')` cassait la structure). Tests : round-trip league/csv
+>   Reader, formules neutralisées, worklist `abc:verify` relue.
+> - **M36** fraîcheur réelle des sources : `DataGouvResolver::resoudreAvecRevision()`
+>   expose l'URL **et** la date `last_modified` de la révision retenue ;
+>   nouvelle table `source_revisions` (migration
+>   `2026_12_22_200000`, modèle `SourceRevision`, service
+>   `SourceRevisionService`) alimentée par les collectors après ingestion
+>   réussie (jamais sur repli pinné, jamais d'écrasement d'une date connue
+>   par une date inconnue) ; `StatsService::meta()` fusionne date persistée
+>   > date pinnée (structure de sortie inchangée, parité API). Correspondance
+>   clé de résolution → clé affichée dans `config('abc.source_date_keys')`.
+> - **M37a** sentinelles `(0,0)` exclues des calculs d'anomalies :
+>   `AnomalyService::computeAnomalies()` et `distanceHorsPerimetre()` filtrent
+>   `lon != 0 OR lat != 0` (comme `GeoJsonService`/`StatsService`) — le
+>   centroïde médian n'est plus faussé et des communes saines ne sont plus
+>   flaguées à ~2700 km. (M37b « réinitialisation globale » : lot 2.)
+> - **M42** fin des N+1 d'écriture : nouveau `App\Support\MassUpdate`
+>   (UPDATE groupé par paquets bornés) — branche **PostgreSQL** via
+>   `jsonb_to_recordset` (PDO_pgsql envoyant tout en texte, un CASE ne peut
+>   pas inférer les types : piège attrapé par un test réel sur le PostgreSQL
+>   de dev, invisible sous SQLite), branche **SQLite** via CASE + IN
+>   multi-colonnes. `GeocodeService::enrichGeocoding()` recharge `geo_cache`
+>   en UNE requête et dénormalise en écritures groupées ;
+>   `AnomalyService::computeAnomalies()` accumule puis écrit en paquets.
+>   Tests : comptage de requêtes (≤ 4 UPDATE pour 250 lignes) + validation
+>   manuelle PostgreSQL (booléens, floats, nulls, lignes non listées
+>   préservées, rollback propre).
+> - **M39** API V1 : UNE commune principale (première valide au sens
+>   `lon != 0 OR lat != 0`, repli première) utilisée pour la géométrie
+>   **et** les propriétés (`commune_principale`, `code_insee`,
+>   `departement`, `region`) — fini les coordonnées d'une commune servies
+>   avec le code INSEE d'une autre.
+> - **M41** déduplication Fonds vert par identité exacte : worklist journalisée
+>   indexée sur `année|ligne_id` (index chargé en une requête, décodage du
+>   payload — fini le `LIKE '%ligne_id%'` qui laissait « 123 » masquer
+>   « 9123 » et confondait les millésimes) ; `candidatsFondsVert()` compare
+>   sur `(source, ligne_id)` — un rattachement 2024 ne masque plus une ligne
+>   2025 au même n° de dossier.
+> - **M43** patrimoine INPN : `PatrimoineFicheService::codesCommunesAbc()` et
+>   le sitemap excluent les communes `anomalie=true` (et codes vides) de
+>   l'éligibilité — un zonage ne touchant qu'une commune erronée n'obtient
+>   plus de fiche publique ni d'URL sitemap.
+> - **M44** `StatusRecomputeService` met `statut_maj_at = now()` lors d'un
+>   changement de statut — le `<lastmod>` du sitemap ne reste plus figé à la
+>   date héritée (2022) pour les projets dont le statut change.
+> - **M45** `SlugHealthService::divergents()` dérive le slug calculé du
+>   **nom affiché** (`nom_corrige ?? nom`) et non du nom source — la boucle
+>   de réparation hérite du correctif.
+>
+> Vérifications lot 7 : **suite PHP complète 676 tests verts** (4759
+> assertions, dont ~30 nouveaux tests M32→M45), Pint OK, PHPStan niveau 5
+> scope CI complet OK, smoke test local 200 sur `/`, `/carte`, `/api/meta`,
+> `/verify` (après `migrate` — la nouvelle table `source_revisions` est
+> requise). Aucun fichier front touché : pas de build Vite ni de relance SSR.
+>
 > ### Lot 6 — « backend » : publication atomique, validations, caches, slugs (M19→M30 + M46)
 >
 > - **M19** publication atomique : `PropositionAbcController::store` et

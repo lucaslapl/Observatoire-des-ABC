@@ -8,6 +8,7 @@ use App\Models\Projet;
 use App\Services\GeocodeService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -260,5 +261,57 @@ class GeocodeServiceTest extends TestCase
 
         // Et rien n'a été blacklisté.
         $this->assertSame(0, GeoCache::count());
+    }
+
+    public function test_m42_denormalisation_de_masse_sans_n_plus_un(): void
+    {
+        $projet = Projet::create([
+            'id' => 'abc-geo-mass',
+            'nom' => 'ABC Geo Mass',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+
+        // 30 codes déjà en cache (rien à fetcher) mais non dénormalisés sur
+        // `communes`.
+        for ($i = 1; $i <= 30; $i++) {
+            $code = sprintf('%05d', 54000 + $i);
+            GeoCache::create([
+                'code_geographique' => $code,
+                'lon' => 6.0 + $i * 0.01,
+                'lat' => 48.0 + $i * 0.01,
+                'name' => "Commune {$i}",
+                'population' => 1000 + $i,
+                'surface_km2' => 10.5,
+            ]);
+            Commune::create([
+                'projet_id' => $projet->id,
+                'code_geographique' => $code,
+                'libelle_geographique' => "Commune {$i}",
+            ]);
+        }
+
+        // Réseau neutralisé (le préchauffage des contours tolère les échecs).
+        Http::fake(['*' => Http::response('hors-ligne', 500)]);
+
+        DB::enableQueryLog();
+        $result = app(GeocodeService::class)->enrichGeocoding();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame(30, $result['distinct']);
+        $this->assertSame(0, $result['fetched']);
+        $this->assertSame(30, $result['updated']);
+
+        $updates = array_filter($queries, fn ($q) => preg_match('/^update "?communes"?/i', $q['query']) === 1);
+        // 1 UPDATE groupé pour 30 codes (au lieu de 30 UPDATE + 30 SELECT
+        // GeoCache unitaires avant M42).
+        $this->assertLessThanOrEqual(1, count($updates));
+
+        // Les valeurs sont bien dénormalisées.
+        $commune = Commune::where('code_geographique', '54001')->first();
+        $this->assertSame(1001, $commune->population);
+        $this->assertEqualsWithDelta(6.01, (float) $commune->lon, 0.0001);
+        $this->assertEqualsWithDelta(10.5, (float) $commune->surface_km2, 0.0001);
     }
 }

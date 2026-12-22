@@ -20,7 +20,7 @@ class StatusRecomputeService
         $dureeAbc = (int) config('abc.duree_abc_ans');
 
         $all = Projet::query()
-            ->select(['id', 'statut', 'source', 'annee_debut',
+            ->select(['id', 'statut', 'statut_maj_at', 'source', 'annee_debut',
                 'potentiellement_termine', 'potentiellement_en_cours', 'estime_termine'])
             ->get();
 
@@ -67,8 +67,9 @@ class StatusRecomputeService
                 $stale++;
             }
 
+            $statutChange = $s !== $p->statut;
             if (
-                $s !== $p->statut
+                $statutChange
                 || $pt !== (int) $p->potentiellement_termine
                 || $pec !== (int) $p->potentiellement_en_cours
                 || $estime !== (int) $p->estime_termine
@@ -77,6 +78,13 @@ class StatusRecomputeService
                 $p->potentiellement_termine = (bool) $pt;
                 $p->potentiellement_en_cours = (bool) $pec;
                 $p->estime_termine = (bool) $estime;
+                // M44 : statut_maj_at suit le changement de statut — le
+                // sitemap s'en sert pour <lastmod> (avant, un statut changé
+                // en 2026 gardait indéfiniment le lastmod de 2022 des
+                // projets hérités).
+                if ($statutChange) {
+                    $p->statut_maj_at = now();
+                }
                 $p->save();
                 $changed++;
             }

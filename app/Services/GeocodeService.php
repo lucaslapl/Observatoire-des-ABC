@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Commune;
 use App\Models\GeoCache;
 use App\Support\ApiCache;
+use App\Support\MassUpdate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
@@ -54,20 +55,39 @@ class GeocodeService
             $rows->pluck('code_geographique')->all()
         );
 
-        $updated = 0;
+        // M42 : le cache est rechargé EN UNE requête après les fetchs (au
+        // lieu d'un GeoCache::find() par code) et la dénormalisation sur
+        // `communes` part en écritures groupées (au lieu d'un UPDATE par
+        // code) — des dizaines de milliers de lignes en quelques requêtes.
+        $cached = GeoCache::all()->keyBy('code_geographique');
+
+        $ecritures = [];
         foreach ($rows as $r) {
-            $g = GeoCache::find($r->code_geographique);
+            $g = $cached->get($r->code_geographique);
             if ($g && ($g->lon || $g->lat)) {
-                Commune::where('code_geographique', $r->code_geographique)
-                    ->update([
-                        'lon' => $g->lon,
-                        'lat' => $g->lat,
-                        'population' => $g->population,
-                        'surface_km2' => $g->surface_km2,
-                    ]);
-                $updated++;
+                $ecritures[] = [
+                    'code_geographique' => $r->code_geographique,
+                    'lon' => $g->lon,
+                    'lat' => $g->lat,
+                    'population' => $g->population,
+                    'surface_km2' => $g->surface_km2,
+                ];
             }
         }
+
+        MassUpdate::executer(
+            'communes',
+            ['code_geographique'],
+            ['lon', 'lat', 'population', 'surface_km2'],
+            $ecritures,
+            [
+                'code_geographique' => 'text',
+                'lon' => 'double precision',
+                'lat' => 'double precision',
+                'population' => 'integer',
+                'surface_km2' => 'double precision',
+            ],
+        );
 
         // Géocodage écrit en masse (sans observateurs) : invalidation
         // explicite du cache applicatif de l'API v1.
@@ -76,7 +96,8 @@ class GeocodeService
         return [
             'distinct' => $rows->count(),
             'fetched' => count($toFetch),
-            'updated' => $updated,
+            // Sémantique inchangée : nombre de codes distincts géocodés.
+            'updated' => count($ecritures),
             'contours' => $contours,
             // C12 : erreurs transitoires (429/5xx/réseau) — rien n'a été
             // écrit pour ces codes, ils seront retentés au prochain passage.

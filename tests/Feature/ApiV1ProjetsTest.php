@@ -230,4 +230,67 @@ class ApiV1ProjetsTest extends TestCase
         $response->assertStatus(422);
         $this->assertStringContainsString('a_venir', $response->json('errors.statut.0'));
     }
+
+    public function test_m39_geometrie_et_proprietes_viennent_de_la_meme_commune(): void
+    {
+        $projet = $this->projet('abc-m39');
+
+        // Première commune triée (alphabétique) NON géocodée, seconde valide :
+        // avant M39, l'API servait les coordonnées de la seconde avec le
+        // code INSEE / département / région de la première.
+        $this->commune($projet, [
+            'code_geographique' => '01001',
+            'libelle_geographique' => 'Ain-sur-Mer',
+            'departement' => '01',
+            'libelle_departement' => 'Ain',
+            'region' => 'Auvergne-Rhône-Alpes',
+            'lon' => null,
+            'lat' => null,
+        ]);
+        $this->commune($projet, [
+            'code_geographique' => '56260',
+            'libelle_geographique' => 'Vannes',
+            'departement' => '56',
+            'libelle_departement' => 'Morbihan',
+            'region' => 'Bretagne',
+            'lon' => 2.76,
+            'lat' => 47.66,
+        ]);
+
+        // La liste /api/v1/projets (mapProjets) : géométrie ET propriétés
+        // viennent de la même commune (Vannes).
+        $response = $this->getJson('/api/v1/projets');
+        $response->assertOk();
+        $item = collect($response->json('data'))->firstWhere('id', 'abc-m39');
+
+        $this->assertNotNull($item);
+        $this->assertSame('Vannes', $item['commune_principale']);
+        $this->assertSame('56260', $item['code_insee']);
+        $this->assertSame('Morbihan', $item['departement']);
+        $this->assertSame(2.76, $item['localisation']['lon']);
+        $this->assertSame(47.66, $item['localisation']['lat']);
+    }
+
+    public function test_m39_sentinelle_zero_zero_n_est_pas_une_localisation(): void
+    {
+        $projet = $this->projet('abc-m39-zero');
+
+        // Une seule commune, marquee sentinelle (0,0) : propriétés remplies
+        // (repli sur la première commune) mais localisation nulle.
+        $this->commune($projet, [
+            'code_geographique' => '97111',
+            'libelle_geographique' => 'Capesterre-Belle-Eau',
+            'lon' => 0,
+            'lat' => 0,
+        ]);
+
+        $response = $this->getJson('/api/v1/projets');
+        $response->assertOk();
+        $item = collect($response->json('data'))->firstWhere('id', 'abc-m39-zero');
+
+        $this->assertNotNull($item);
+        $this->assertSame('Capesterre-Belle-Eau', $item['commune_principale']);
+        $this->assertSame('97111', $item['code_insee']);
+        $this->assertNull($item['localisation']);
+    }
 }

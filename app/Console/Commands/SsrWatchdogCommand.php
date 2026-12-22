@@ -14,13 +14,23 @@ class SsrWatchdogCommand extends Command
 
     public function handle(): int
     {
+        // M32 : si le SSR est volontairement désactivé
+        // (INERTIA_SSR_ENABLED=false), le watchdog ne doit rien relancer —
+        // ni en commande directe ni via le scheduler (conditionné aussi
+        // dans routes/console.php).
+        if (! config('inertia.ssr.enabled', true)) {
+            $this->info('SSR : rendu serveur désactivé (inertia.ssr.enabled=false) — rien à faire.');
+
+            return self::SUCCESS;
+        }
+
         $url = rtrim(config('inertia.ssr.url', 'http://127.0.0.1:13714'), '/');
 
         if ($this->option('restart')) {
             $this->stopProcess();
             $this->attendrePortLibre($url);
 
-            return $this->startProcess();
+            return $this->startProcess($url);
         }
 
         if ($this->isHealthy($url)) {
@@ -31,19 +41,19 @@ class SsrWatchdogCommand extends Command
 
         $this->warn('SSR : serveur injoignable, relance en cours…');
 
-        return $this->startProcess();
+        return $this->startProcess($url);
     }
 
-    private function isHealthy(string $url): bool
+    private function isHealthy(string $url, int $timeout = 3): bool
     {
         try {
-            return Http::timeout(3)->get($url.'/health')->successful();
+            return Http::timeout($timeout)->get($url.'/health')->successful();
         } catch (\Throwable) {
             return false;
         }
     }
 
-    private function startProcess(): int
+    private function startProcess(string $url): int
     {
         $nodeBin = config('inertia.ssr.node_bin', 'node');
         $bundle = base_path('bootstrap/ssr/ssr.js');
@@ -55,6 +65,17 @@ class SsrWatchdogCommand extends Command
 
         if (! is_file($bundle)) {
             $this->error('Bundle SSR introuvable ('.$bundle.'). Lancez « npm run build ».');
+
+            return self::FAILURE;
+        }
+
+        // M32 : le port est tenu par un processus qui ne répond PAS au
+        // health-check (zombie, autre application…) : lancer un second node
+        // provoquerait un EADDRINUSE silencieux. On échoue explicitement au
+        // lieu d'afficher un faux « processus lancé ».
+        if ($this->portOccupe($url)) {
+            $this->error('SSR : le port est occupé par un processus qui ne répond pas au health-check — '
+                .'arrêtez-le (pkill -f bootstrap/ssr/ssr.js) puis relancez « ssr:watchdog --restart ».');
 
             return self::FAILURE;
         }
@@ -89,26 +110,79 @@ class SsrWatchdogCommand extends Command
         );
 
         $output = [];
-        exec($cmd, $output);
+        $code = 1;
+        exec($cmd, $output, $code);
         $pid = trim((string) ($output[0] ?? ''));
 
-        if ($pid !== '') {
-            file_put_contents($pidFile, $pid);
-        }
-
-        $this->info('SSR : processus lancé (pid '.$pid.', log '.$log.').');
-
-        // Lit brièvement la fin du log (lecture locale uniquement, jamais de
-        // requête réseau) pour signaler un échec de démarrage immédiat.
+        // M32 : un « processus lancé » n'est un succès que si le processus
+        // vit ET répond au health-check dans un délai borné. Avant, la
+        // commande retournait SUCCESS inconditionnel — SSR_NODE_BIN
+        // inexistant ou port occupé affichait « processus lancé » code 0
+        // avec le SSR toujours down.
         usleep(900000);
 
+        if (! ctype_digit($pid) || (int) $pid <= 0 || ! $this->processusVivant((int) $pid)) {
+            $this->error('SSR : le processus ne s\'est pas lancé (pid « '.$pid.' », code '.$code.') — voir '.$log);
+            $this->afficherFinLog($log);
+
+            return self::FAILURE;
+        }
+
+        file_put_contents($pidFile, $pid);
+        $this->info('SSR : processus lancé (pid '.$pid.', log '.$log.').');
+
+        // Health-check borné après lancement : le serveur Node met un
+        // instant à binder le port (8 essais × 500 ms, timeout 1 s).
+        for ($i = 0; $i < 8; $i++) {
+            if ($this->isHealthy($url, 1)) {
+                $this->info('SSR : serveur opérationnel après relance (health-check OK).');
+
+                return self::SUCCESS;
+            }
+            usleep(500000);
+        }
+
+        $this->error('SSR : le processus '.$pid.' ne répond pas au health-check après le lancement — voir '.$log);
+        $this->afficherFinLog($log);
+
+        return self::FAILURE;
+    }
+
+    /**
+     * M32 : le PID désigne-t-il un processus vivant ? (posix si disponible,
+     * sinon /proc — la cible de production est un Linux mutualisé).
+     */
+    private function processusVivant(int $pid): bool
+    {
+        if (function_exists('posix_kill')) {
+            return @posix_kill($pid, 0);
+        }
+
+        return is_dir("/proc/{$pid}");
+    }
+
+    /** M32 : le port de l'URL SSR accepte-t-il des connexions ? */
+    private function portOccupe(string $url): bool
+    {
+        $parts = parse_url($url);
+        $host = $parts['host'] ?? '127.0.0.1';
+        $port = (int) ($parts['port'] ?? 13714);
+        $socket = @fsockopen($host, $port, $errno, $errstr, 0.3);
+        if ($socket === false) {
+            return false;
+        }
+        fclose($socket);
+
+        return true;
+    }
+
+    private function afficherFinLog(string $log): void
+    {
         if (is_file($log) && filesize($log) > 0) {
             $this->line('--- fin du log ---');
             $this->line(implode(PHP_EOL, array_slice(file($log), -12)));
             $this->line('--- fin du log ---');
         }
-
-        return self::SUCCESS;
     }
 
     private function stopProcess(): void

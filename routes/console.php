@@ -35,8 +35,14 @@ Schedule::command('abc:backup')->twiceDaily(4, 16)
     ->onFailure($echecPlanifie('abc:backup'));
 
 // --- Watchdog SSR : relance le serveur Node d'Inertia s'il ne répond plus.
-//     (Alternative à Supervisord, adaptée aux hébergements mutualisés.) ---
-Schedule::command('ssr:watchdog')->everyMinute();
+//     (Alternative à Supervisord, adaptée aux hébergements mutualisés.)
+//     M32 : uniquement si le SSR est activé (INERTIA_SSR_ENABLED), avec garde
+//     de chevauchement — une minute ne doit pas empiler les relances. ---
+if (config('inertia.ssr.enabled', true)) {
+    Schedule::command('ssr:watchdog')->everyMinute()
+        ->withoutOverlapping()
+        ->onOneServer();
+}
 
 // --- RGPD, canal de contribution anonyme : purge des hash d'IP après 30
 //     jours (le hash ne sert qu'au plafond anti-spam 20/7 jours ; la

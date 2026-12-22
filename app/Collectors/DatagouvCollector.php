@@ -10,6 +10,7 @@ use App\Services\DownloadService;
 use App\Services\ProjectIdService;
 use App\Services\ProjetRepository;
 use App\Services\RegionService;
+use App\Services\SourceRevisionService;
 use App\Services\StatusService;
 
 /**
@@ -26,13 +27,15 @@ class DatagouvCollector
         private RegionService $regions,
         private StatusService $status,
         private DataGouvResolver $resolver,
+        private SourceRevisionService $revisions,
     ) {}
 
     public function collect(): array
     {
         $snapshotDate = date('Y-m-d');
+        $resolution = $this->resolver->resoudreAvecRevision('datagouv');
         $file = $this->download->downloadToCache(
-            $this->resolver->resolve('datagouv'),
+            $resolution['url'],
             'registre ABC (data.gouv)',
         );
         $rows = $this->csv->read($file, ';');
@@ -85,6 +88,10 @@ class DatagouvCollector
             }
             $projects++;
         }
+
+        // M36 : ingestion réussie — persiste la révision réellement lue
+        // (date last_modified) pour la fraîcheur affichée dans /api/meta.
+        $this->revisions->enregistrer('datagouv', $resolution);
 
         return [$projects, count($rows)];
     }

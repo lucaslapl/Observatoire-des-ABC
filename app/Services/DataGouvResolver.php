@@ -25,15 +25,33 @@ class DataGouvResolver
      */
     public function resolve(string $key): string
     {
+        return $this->resoudreAvecRevision($key)['url'];
+    }
+
+    /**
+     * Résolution accompagnée des métadonnées de la révision retenue (M36) :
+     * la date `last_modified` de la ressource réellement choisie est exposée
+     * pour être persistée après ingestion (fraîcheur affichée dans /api/meta,
+     * qui ne doit plus rester figée sur la date pinnée).
+     *
+     * `resolue` vaut false quand l'URL pinnée est utilisée (repli ou
+     * résolution désactivée) : dans ce cas la date est inconnue et ne doit
+     * pas écraser la dernière révision connue.
+     *
+     * @return array{url: string, date: ?string, resolue: bool}
+     */
+    public function resoudreAvecRevision(string $key): array
+    {
         $pinned = (string) config("abc.sources.{$key}");
+        $repli = ['url' => $pinned, 'date' => null, 'resolue' => false];
 
         if (! config('abc.auto_resolve_sources')) {
-            return $pinned;
+            return $repli;
         }
 
         $spec = config("abc.source_resolution.{$key}");
         if (! is_array($spec) || empty($spec['dataset']) || empty($spec['match'])) {
-            return $pinned;
+            return $repli;
         }
 
         try {
@@ -45,7 +63,7 @@ class DataGouvResolver
             if (! $response->successful()) {
                 $this->repli($key, "API data.gouv HTTP {$response->status()}", $pinned);
 
-                return $pinned;
+                return $repli;
             }
 
             $resources = collect($response->json('resources') ?? [])
@@ -57,15 +75,39 @@ class DataGouvResolver
             if ($resources->isEmpty()) {
                 $this->repli($key, 'aucune ressource CSV ne correspond au motif', $pinned);
 
-                return $pinned;
+                return $repli;
             }
 
-            return (string) ($resources->first()['url'] ?? $pinned);
+            $resource = $resources->first();
+
+            return [
+                'url' => (string) ($resource['url'] ?? $pinned),
+                'date' => $this->normaliserDate($resource['last_modified'] ?? $resource['created_at'] ?? null),
+                'resolue' => true,
+            ];
         } catch (\Throwable $e) {
             $this->repli($key, $e->getMessage(), $pinned);
 
-            return $pinned;
+            return $repli;
         }
+    }
+
+    /**
+     * Date ISO data.gouv (« 2026-07-09 » ou « 2026-07-09T08:12:07+02:00 »)
+     * normalisée en « Y-m-d » — extraction du préfixe daté pour ne dépendre
+     * d'aucun fuseau horaire.
+     */
+    private function normaliserDate(mixed $valeur): ?string
+    {
+        if (! is_string($valeur) || trim($valeur) === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $valeur, $m) === 1) {
+            return $m[1];
+        }
+        $ts = strtotime($valeur);
+
+        return $ts === false ? null : gmdate('Y-m-d', $ts);
     }
 
     /**

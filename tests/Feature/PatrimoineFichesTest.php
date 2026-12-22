@@ -144,6 +144,32 @@ class PatrimoineFichesTest extends TestCase
         $this->get('/patrimoine/znieff/240009734')->assertNotFound();
     }
 
+    public function test_m43_un_zonage_ne_touchant_qu_une_commune_en_anomalie_n_est_pas_eligible(): void
+    {
+        // Une commune ABC en anomalie (rattachement erroné) et une ZNIEFF
+        // qui ne touche QU'ELLE.
+        $projet = Projet::create(['id' => 'abc-anomalie', 'nom' => 'ABC Anomalie', 'statut' => 'en_cours', 'source' => 'data.gouv']);
+        Commune::create([
+            'projet_id' => $projet->id,
+            'code_geographique' => '77777',
+            'libelle_geographique' => 'Commune Erronée',
+            'anomalie' => true,
+        ]);
+        DB::table('inpn_znieff')->insert([
+            ['id' => 300, 'id_national' => '240009735', 'ty_zone' => 1, 'nom' => 'ZONE ANOMALIE', 'surface_ha' => null, 'id_parent' => null, 'texte_interet' => null],
+        ]);
+        DB::table('inpn_znieff_communes')->insert([
+            ['znieff_id' => 300, 'code_commune' => '77777'],
+        ]);
+
+        // M43 : 404 (avant, la commune en anomalie comptait dans
+        // l'éligibilité et la fiche était publique).
+        $this->get('/patrimoine/znieff/240009735')->assertNotFound();
+
+        // Témoin : la ZNIEFF éligible du setUp reste servie.
+        $this->get('/patrimoine/znieff/240009732')->assertOk();
+    }
+
     public function test_fiche_znieff_inconnue_absente(): void
     {
         $this->get('/patrimoine/znieff/999999999')->assertNotFound();

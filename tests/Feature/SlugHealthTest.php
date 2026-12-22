@@ -7,6 +7,7 @@ use App\Models\Commune;
 use App\Models\ProjectAlias;
 use App\Models\Projet;
 use App\Services\CollectService;
+use App\Services\SlugHealthService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -147,6 +148,30 @@ class SlugHealthTest extends TestCase
             ->expectsOutputToContain('Projets sans slug')
             ->expectsOutputToContain($sansSlug->nom)
             ->assertExitCode(0);
+    }
+
+    public function test_m45_le_diagnostic_derives_le_slug_du_nom_affiche(): void
+    {
+        // Projet renommé humainement : nom source, nom affiché corrigé, slug
+        // stocké dérivé de l'ancien nom.
+        Projet::create([
+            'id' => 'abc-m45',
+            'nom' => 'ABC Source M45',
+            'nom_corrige' => 'ABC Corrigé M45',
+            'slug' => 'abc-source-m45',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+
+        $divergents = app(SlugHealthService::class)->divergents();
+
+        // M45 : le slug calculé part du nom AFFICHÉ (abc-corrige-m45). Avant
+        // le correctif, il partait du nom source — identique au slug stocké,
+        // donc la divergence était invisible et l'URL dérivée du nom affiché
+        // restait en 404 sans redirection.
+        $row = $divergents->firstWhere('projet.id', 'abc-m45');
+        $this->assertNotNull($row);
+        $this->assertSame('abc-corrige-m45', $row['calcule']);
     }
 
     public function test_fix_slugs_est_en_dry_run_par_defaut(): void

@@ -3,11 +3,20 @@
 namespace App\Services;
 
 use App\Models\Commune;
+use App\Support\MassUpdate;
 
 /**
  * Détection des communes incohérentes (anomalies). Port exact de
  * src/anomalies.ts : haversine, centroïde médian robuste aux outliers,
  * double passe, seuil 100 km, distance arrondie à 0.1 km.
+ *
+ * M37a : la sentinelle lon=0/lat=0 (code inconnu de l'API géographique,
+ * cf. GeocodeService) n'est JAMAIS un point géographique — elle est exclue
+ * des calculs (centroïde, distances, garde-fou de périmètre) comme le font
+ * déjà GeoJsonService et StatsService.
+ *
+ * M42 : les écritures sont groupées (MassUpdate) au lieu d'un UPDATE par
+ * commune.
  */
 class AnomalyService
 {
@@ -43,6 +52,8 @@ class AnomalyService
             ->whereNotNull('lon')
             ->whereNotNull('lat')
             ->where('anomalie', false)
+            // M37a : sentinelle (0,0) exclue du centroïde de référence.
+            ->where(fn ($q) => $q->where('lon', '!=', 0)->orWhere('lat', '!=', 0))
             ->get();
         if ($cs->isEmpty()) {
             return null;
@@ -115,12 +126,18 @@ class AnomalyService
             ->select(['projet_id', 'code_geographique', 'lon', 'lat'])
             ->whereNotNull('lon')
             ->whereNotNull('lat')
+            // M37a : la sentinelle (0,0) n'est pas un point — l'inclure
+            // fausserait le centroïde médian et flaguerait des communes
+            // saines à plus de 100 km. Ces lignes gardent les valeurs de la
+            // réinitialisation globale (anomalie=false, distance=null).
+            ->where(fn ($q) => $q->where('lon', '!=', 0)->orWhere('lat', '!=', 0))
             ->get();
 
         $groupes = $rows->groupBy('projet_id');
         $anomalies = 0;
         $seuil = (float) config('abc.anomalie_km');
         $exceptions = collect(config('abc.anomalie_exceptions', []))->map(fn ($codes) => array_flip($codes));
+        $ecritures = [];
 
         foreach ($groupes as $pid => $cs) {
             if ($cs->count() < 2) {
@@ -137,7 +154,12 @@ class AnomalyService
             if ($detectees->count() < 2) {
                 // Quasi tout est exempté : pas assez de points pour détecter.
                 foreach ($cs as $c) {
-                    $this->ecrire($c->projet_id, $c->code_geographique, false, 0.0);
+                    $ecritures[] = [
+                        'projet_id' => $c->projet_id,
+                        'code_geographique' => $c->code_geographique,
+                        'anomalie' => false,
+                        'distance_centre_km' => 0.0,
+                    ];
                 }
 
                 continue;
@@ -175,23 +197,34 @@ class AnomalyService
             foreach ($cs as $c) {
                 $d = $this->haversineKm((float) $c->lat, (float) $c->lon, $clat, $clon);
                 $isAnomalie = isset($flagged[$c->code_geographique]);
-                $this->ecrire($c->projet_id, $c->code_geographique, $isAnomalie, round($d * 10) / 10);
+                $ecritures[] = [
+                    'projet_id' => $c->projet_id,
+                    'code_geographique' => $c->code_geographique,
+                    'anomalie' => $isAnomalie,
+                    'distance_centre_km' => round($d * 10) / 10,
+                ];
                 if ($isAnomalie) {
                     $anomalies++;
                 }
             }
         }
 
-        return $anomalies;
-    }
+        // M42 : une écriture groupée (paquets bornés) au lieu d'un UPDATE
+        // par commune — des dizaines de milliers de lignes en quelques
+        // requêtes. Les types servent à la branche PostgreSQL de MassUpdate.
+        MassUpdate::executer(
+            'communes',
+            ['projet_id', 'code_geographique'],
+            ['anomalie', 'distance_centre_km'],
+            $ecritures,
+            [
+                'projet_id' => 'text',
+                'code_geographique' => 'text',
+                'anomalie' => 'boolean',
+                'distance_centre_km' => 'double precision',
+            ],
+        );
 
-    private function ecrire(string $projetId, string $code, bool $anomalie, float $distance): void
-    {
-        Commune::where('projet_id', $projetId)
-            ->where('code_geographique', $code)
-            ->update([
-                'anomalie' => $anomalie,
-                'distance_centre_km' => $distance,
-            ]);
+        return $anomalies;
     }
 }

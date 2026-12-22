@@ -78,4 +78,64 @@ class DataGouvResolverTest extends TestCase
         $pinned = config('abc.sources.fondsvert2024');
         $this->assertSame($pinned, app(DataGouvResolver::class)->resolve('fondsvert2024'));
     }
+
+    public function test_m36_resolution_expose_la_date_de_la_revision_retenue(): void
+    {
+        Http::fake([
+            'www.data.gouv.fr/api/1/datasets/atlas-de-la-biodiversite-communale-abc/*' => Http::response([
+                'resources' => [
+                    ['format' => 'csv', 'url' => 'https://static.data.gouv.fr/r/20260709-081207/atlas-biodiversite.csv', 'last_modified' => '2026-07-09'],
+                    ['format' => 'csv', 'url' => 'https://static.data.gouv.fr/r/20260912-090102/atlas-biodiversite.csv', 'last_modified' => '2026-09-12T09:01:02+02:00'],
+                ],
+            ]),
+        ]);
+
+        $r = app(DataGouvResolver::class)->resoudreAvecRevision('datagouv');
+
+        $this->assertTrue($r['resolue']);
+        $this->assertSame('https://static.data.gouv.fr/r/20260912-090102/atlas-biodiversite.csv', $r['url']);
+        // Date ISO avec heure/fuseau normalisée en Y-m-d (préfixe daté).
+        $this->assertSame('2026-09-12', $r['date']);
+    }
+
+    public function test_m36_repli_expose_resolue_false_et_date_nulle(): void
+    {
+        Http::fake([
+            'www.data.gouv.fr/api/1/datasets/*' => Http::response(null, 500),
+        ]);
+
+        $r = app(DataGouvResolver::class)->resoudreAvecRevision('fondsvert2024');
+
+        $this->assertFalse($r['resolue']);
+        $this->assertNull($r['date']);
+        $this->assertSame(config('abc.sources.fondsvert2024'), $r['url']);
+    }
+
+    public function test_m36_resolution_desactivee_expose_resolue_false(): void
+    {
+        config(['abc.auto_resolve_sources' => false]);
+        Http::fake([]);
+
+        $r = app(DataGouvResolver::class)->resoudreAvecRevision('datagouv');
+
+        $this->assertFalse($r['resolue']);
+        $this->assertNull($r['date']);
+        $this->assertSame(config('abc.sources.datagouv'), $r['url']);
+    }
+
+    public function test_m36_date_absente_ou_illisible_donne_null(): void
+    {
+        Http::fake([
+            'www.data.gouv.fr/api/1/datasets/*' => Http::response([
+                'resources' => [
+                    ['format' => 'csv', 'url' => 'https://static.data.gouv.fr/r/x/fonds-vert-p113-2024-export.csv'],
+                ],
+            ]),
+        ]);
+
+        $r = app(DataGouvResolver::class)->resoudreAvecRevision('fondsvert2024');
+
+        $this->assertTrue($r['resolue']);
+        $this->assertNull($r['date']);
+    }
 }

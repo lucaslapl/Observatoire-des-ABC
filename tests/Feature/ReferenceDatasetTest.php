@@ -82,7 +82,11 @@ class ReferenceDatasetTest extends TestCase
         // Sanity : le planning est bien chargé (les tâches de fond attendues
         // y figurent)…
         $this->assertStringContainsString('abc:backup', $planning);
-        $this->assertStringContainsString('ssr:watchdog', $planning);
+        // …le watchdog SSR n'y figure que si le SSR est activé (M32) — ici
+        // INERTIA_SSR_ENABLED=false (phpunit.xml) ; le cas actif est couvert
+        // par SchedulerSsrWatchdogTest…
+        $this->assertFalse(config('inertia.ssr.enabled'));
+        $this->assertStringNotContainsString('ssr:watchdog', $planning);
         // …mais jamais le collect tant que le flag est désactivé.
         $this->assertStringNotContainsString('abc:collect', $planning, 'abc:collect ne doit pas être planifié quand COLLECT_AUTOMATIC=false');
     }

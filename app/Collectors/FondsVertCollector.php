@@ -13,6 +13,7 @@ use App\Services\DoublonSuspectService;
 use App\Services\DownloadService;
 use App\Services\ProjectIdService;
 use App\Services\ProjetRepository;
+use App\Services\SourceRevisionService;
 use Illuminate\Support\Collection;
 
 /**
@@ -41,6 +42,7 @@ class FondsVertCollector
         private ProjectIdService $ids,
         private DataGouvResolver $resolver,
         private DoublonSuspectService $doublons,
+        private SourceRevisionService $revisions,
     ) {}
 
     public function collect(): array
@@ -58,7 +60,8 @@ class FondsVertCollector
             ->groupBy(fn (Projet $p) => $this->ids->slug((string) $p->nom));
 
         foreach ($specs as $s) {
-            $file = $this->download->downloadToCache($this->resolver->resolve($s['key']), "Fonds vert biodiversité {$s['year']}");
+            $resolution = $this->resolver->resoudreAvecRevision($s['key']);
+            $file = $this->download->downloadToCache($resolution['url'], "Fonds vert biodiversité {$s['year']}");
             $rows = $this->csv->read($file, ',');
             $hits = array_filter($rows, fn ($r) => $this->isAbc($r));
             $byYear[$s['year']] = count($hits);
@@ -99,6 +102,10 @@ class FondsVertCollector
                 $this->mettreEnWorklist($s['year'], $nom, $benef, $r, $ambigus);
                 $stats['en_worklist']++;
             }
+
+            // M36 : ingestion réussie pour ce millésime — persiste la
+            // révision réellement lue (fraîcheur /api/meta).
+            $this->revisions->enregistrer($s['key'], $resolution);
         }
 
         // Fin de collect : les « Doublon suspect » dont l'ambiguïté a disparu
@@ -213,10 +220,10 @@ class FondsVertCollector
             }
         }
 
-        $dejaJournalisee = AuditLog::where('action', 'worklist_fondsvert')
-            ->where('apres', 'like', '%'.$ligneId.'%')
-            ->exists();
-        if (! $dejaJournalisee) {
+        // M41 : idempotence par identité EXACTE (année, ligne_id). Un
+        // LIKE '%ligne_id%' laissait « 123 » masquer « 9123 » et confondait
+        // deux millésimes portant le même n° de dossier.
+        if (! $this->dejaJournalisee($year, $ligneId)) {
             AuditLog::create([
                 'action' => 'worklist_fondsvert',
                 'avant' => null,
@@ -231,7 +238,34 @@ class FondsVertCollector
                 ], JSON_UNESCAPED_UNICODE),
                 'par_admin' => 'FondsVertCollector',
             ]);
+            $this->worklistJournalisees[$year.'|'.$ligneId] = true;
         }
+    }
+
+    /** @var array<string, true> Index « année|ligne_id » des lignes déjà journalisées (M41). */
+    private array $worklistJournalisees = [];
+
+    private bool $worklistIndexCharge = false;
+
+    /**
+     * Une ligne a-t-elle déjà été journalisée en worklist ? Index chargé
+     * en UNE requête au premier appel du collect (au lieu d'un EXISTS par
+     * ligne), clé = identité exacte « année|ligne_id » décodée du payload.
+     */
+    private function dejaJournalisee(int $year, string $ligneId): bool
+    {
+        if (! $this->worklistIndexCharge) {
+            $this->worklistIndexCharge = true;
+            AuditLog::where('action', 'worklist_fondsvert')->get(['apres'])
+                ->each(function (AuditLog $log): void {
+                    $apres = json_decode((string) $log->apres, true);
+                    if (is_array($apres) && isset($apres['annee'], $apres['ligne_id'])) {
+                        $this->worklistJournalisees[$apres['annee'].'|'.$apres['ligne_id']] = true;
+                    }
+                });
+        }
+
+        return isset($this->worklistJournalisees[$year.'|'.$ligneId]);
     }
 
     /**

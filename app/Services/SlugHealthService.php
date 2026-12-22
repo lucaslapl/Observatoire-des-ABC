@@ -72,7 +72,11 @@ class SlugHealthService
     {
         $rows = [];
         foreach (Projet::query()->whereNotNull('slug')->where('slug', '!=', '')->orderBy('nom')->get() as $projet) {
-            $calcule = Str::slug((string) $projet->nom);
+            // M45 : le slug se dérive du nom AFFICHÉ (nom_corrige ?? nom),
+            // pas du nom source — sinon l'outil créait une redirection
+            // depuis l'ancien nom source en ignorant l'URL dérivée du nom
+            // réellement affiché.
+            $calcule = Str::slug((string) $projet->nom_affiche);
             if ($calcule === '' || $calcule === $projet->slug) {
                 continue;
             }

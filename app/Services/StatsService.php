@@ -16,6 +16,7 @@ class StatsService
     public function __construct(
         private RegionService $regions,
         private DepartementService $departements,
+        private SourceRevisionService $revisions,
     ) {}
 
     /**
@@ -52,7 +53,9 @@ class StatsService
             ->get();
 
         return [
-            'sources' => config('abc.source_dates'),
+            // M36 : date de la révision réellement ingérée si persistée,
+            // sinon date pinnée de config (structure inchangée, parité API).
+            'sources' => $this->revisions->dates(),
             'stats' => $rows
                 ->map(fn ($r) => ['statut' => $r->statut_affichage, 'n' => (int) $r->n])
                 ->values()

@@ -3,9 +3,16 @@
 namespace App\Services;
 
 use App\Models\Projet;
+use App\Support\CsvSecure;
+use League\Csv\Writer;
 
 /**
  * Exports CSV (1 ligne/projet avec `note`) et GeoJSON (1 point/commune).
+ *
+ * M35 : le CSV est écrit avec league/csv (échappement RFC des séparateurs,
+ * guillemets et retours à la ligne — l'ancien implode(';') cassait la
+ * structure dès qu'un champ contenait « ; ») et chaque cellule passe par
+ * CsvSecure::cellule (neutralisation des formules tableur).
  */
 class ExportService
 {
@@ -35,9 +42,11 @@ class ExportService
             ->selectRaw('(SELECT region FROM communes c WHERE c.projet_id = projets.id AND c.region IS NOT NULL LIMIT 1) AS region')
             ->get();
 
-        $header = "id;nom;structure_porteuse;type_de_structure_porteuse;annee_debut;statut;categorie;note;nb_communes;departement;region;source;ami_ofb;url_page\n";
+        $csv = Writer::createFromString();
+        $csv->setDelimiter(';');
 
-        $lines = [];
+        $csv->insertOne(['id', 'nom', 'structure_porteuse', 'type_de_structure_porteuse', 'annee_debut', 'statut', 'categorie', 'note', 'nb_communes', 'departement', 'region', 'source', 'ami_ofb', 'url_page']);
+
         foreach ($projects as $p) {
             $notes = [];
             if ($p->potentiellement_termine) {
@@ -53,25 +62,28 @@ class ExportService
                 $notes[] = 'Terminé (estimation) : statut officiel inconnu, projet débuté en '.($p->annee_debut ?? '?').' (> 5 ans)';
             }
 
-            $lines[] = str_replace("\n", ' ', implode(';', [
-                $p->id,
-                $p->nom,
-                $p->structure_porteuse ?? '',
-                $p->type_de_structure_porteuse ?? '',
-                $p->annee_debut ?? '',
-                $p->statut,
-                $this->status->statutLabel($p->statut),
-                implode(' ; ', $notes),
-                $p->nb_communes,
-                $p->departement ?? '',
-                $p->region ?? '',
-                $p->source ?? '',
-                $p->ami_ofb ? 'Oui' : 'Non',
-                $p->url_page ?? '',
-            ]));
+            $csv->insertOne(array_map(
+                fn ($v) => CsvSecure::cellule($v),
+                [
+                    $p->id,
+                    $p->nom,
+                    $p->structure_porteuse ?? '',
+                    $p->type_de_structure_porteuse ?? '',
+                    $p->annee_debut ?? '',
+                    $p->statut,
+                    $this->status->statutLabel($p->statut),
+                    implode(' ; ', $notes),
+                    $p->nb_communes,
+                    $p->departement ?? '',
+                    $p->region ?? '',
+                    $p->source ?? '',
+                    $p->ami_ofb ? 'Oui' : 'Non',
+                    $p->url_page ?? '',
+                ]
+            ));
         }
 
-        return $header.implode("\n", $lines)."\n";
+        return $csv->toString();
     }
 
     private function exportGeoJson(): string

@@ -40,12 +40,26 @@ return [
 
     /**
      * Fraîcheur des sources (date de publication des fichiers utilisés).
+     * Dates PINNÉES, servies en repli : depuis M36, la date de la révision
+     * réellement ingérée est persistée (table `source_revisions`) et prend
+     * le dessus dans /api/meta.
      */
     'source_dates' => [
         'data.gouv' => '2026-07-09',
         'wayback' => '2022-12-06',
         'fondsvert-p113-2024' => '2025-07-31',
         'fondsvert-p113-2025' => '2026-06-22',
+    ],
+
+    /**
+     * Correspondance clé de résolution -> clé de `source_dates` (M36) :
+     * la révision réellement ingérée est persistée sous la clé affichée.
+     * wayback est une archive figée : absente de la carte, jamais persistée.
+     */
+    'source_date_keys' => [
+        'datagouv' => 'data.gouv',
+        'fondsvert2024' => 'fondsvert-p113-2024',
+        'fondsvert2025' => 'fondsvert-p113-2025',
     ],
 
     /**

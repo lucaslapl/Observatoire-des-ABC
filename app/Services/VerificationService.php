@@ -141,7 +141,13 @@ class VerificationService
      */
     public function candidatsFondsVert(): array
     {
-        $rattachees = DB::table('financements')->pluck('ligne_id')->all();
+        // M41 : identité exacte (source, ligne_id) — un ligne_id seul
+        // laissait une ligne 2024 rattachée masquer une ligne 2025 portant
+        // le même n° de dossier (ou l'inverse).
+        $rattachees = DB::table('financements')
+            ->get(['source', 'ligne_id'])
+            ->mapWithKeys(fn ($f) => [$f->source.'|'.$f->ligne_id => true])
+            ->all();
 
         return AuditLog::query()
             ->where('action', 'worklist_fondsvert')
@@ -159,7 +165,18 @@ class VerificationService
                     'ambigu' => $payload['ambigu'] ?? false,
                 ];
             })
-            ->filter(fn ($c) => $c['nom'] !== '' && ! in_array($c['ligne_id'], $rattachees, true))
+            ->filter(function ($c) use ($rattachees) {
+                if ($c['nom'] === '') {
+                    return false;
+                }
+                // Sans année exploitable, on ne masque rien (mieux une
+                // ligne visible en trop qu'une ligne masquée à tort).
+                if ($c['annee'] === null) {
+                    return true;
+                }
+
+                return ! isset($rattachees['fondsvert-p113-'.$c['annee'].'|'.$c['ligne_id']]);
+            })
             ->values()
             ->all();
     }

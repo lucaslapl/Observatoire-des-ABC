@@ -567,7 +567,16 @@ class PatrimoineFicheService
      */
     private function codesCommunesAbc(): Collection
     {
-        return DB::table('communes')->distinct()->pluck('code_geographique');
+        // M43 : les communes en anomalie (rattachement erroné) sont exclues
+        // de l'éligibilité patrimoine, comme dans les autres périmètres —
+        // sinon un zonage ne touchant qu'une commune erronée obtenait une
+        // fiche publique et une URL sitemap indues.
+        return DB::table('communes')
+            ->where('anomalie', false)
+            ->whereNotNull('code_geographique')
+            ->where('code_geographique', '!=', '')
+            ->distinct()
+            ->pluck('code_geographique');
     }
 
     private function nbZnieff(Collection $codes, ?string $motif = null): int

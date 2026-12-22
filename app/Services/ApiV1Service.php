@@ -423,7 +423,18 @@ class ApiV1Service
 
         return $projetsPage->map(function (Projet $projet) use ($communes, $enrichis, $verifies) {
             $cs = $communes->get($projet->id, collect());
-            $point = $cs->first(fn (Commune $c) => $c->lon != 0 && $c->lat != 0);
+
+            // M39 : UNE commune principale, utilisée pour la géométrie ET
+            // les propriétés. Avant, les deux étaient choisies
+            // indépendamment : les coordonnées de la première commune
+            // géocodée pouvaient être servies avec le code INSEE, le
+            // département et la région d'une AUTRE commune. Règle de
+            // validité alignée sur le reste de l'app (GeoJsonService,
+            // StatsService) : seule la sentinelle (0,0) est exclue.
+            $principale = $cs->first(fn (Commune $c) => (float) $c->lon != 0.0 || (float) $c->lat != 0.0)
+                ?? $cs->first();
+            $localisable = $principale !== null
+                && ((float) $principale->lon != 0.0 || (float) $principale->lat != 0.0);
 
             $statutAffiche = $this->status->statutDepuisVerification($projet->verif_etat) ?? $projet->statut;
             $verification = $verifies->get($projet->id);
@@ -440,11 +451,11 @@ class ApiV1Service
                 'statut_label' => $this->status->statutLabel($statutAffiche),
                 'statut_verification' => $this->statutVerification($verification?->etat),
                 'n_communes' => $cs->count(),
-                'commune_principale' => $cs->first()?->libelle_geographique,
-                'code_insee' => $cs->first()?->code_geographique,
-                'departement' => $cs->first()?->libelle_departement,
-                'region' => $cs->first() !== null ? $this->regions->normalizeToLabel($cs->first()->region) : null,
-                'localisation' => $point !== null ? ['lon' => (float) $point->lon, 'lat' => (float) $point->lat] : null,
+                'commune_principale' => $principale?->libelle_geographique,
+                'code_insee' => $principale?->code_geographique,
+                'departement' => $principale?->libelle_departement,
+                'region' => $principale !== null ? $this->regions->normalizeToLabel($principale->region) : null,
+                'localisation' => $localisable ? ['lon' => (float) $principale->lon, 'lat' => (float) $principale->lat] : null,
                 'provenance' => $this->provenance($projet, $verification, (int) ($enrichi['n'] ?? 0), $enrichi['derniere'] ?? null),
             ];
         })->values()->all();

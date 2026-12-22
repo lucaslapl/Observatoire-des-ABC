@@ -109,7 +109,14 @@ class SitemapService
         // Pages « patrimoine du périmètre » des fiches ABC : une URL par
         // projet dont au moins une commune (non écartée) touche un zonage
         // ou une aire des référentiels INPN.
-        $codesAbc = DB::table('communes')->distinct()->pluck('code_geographique');
+        // M43 : mêmes exclusions que PatrimoineFicheService::codesCommunesAbc
+        // (communes en anomalie et codes vides écartés) — la sous-requête
+        // abcPatrimoine ci-dessous filtre déjà anomalie=false.
+        $codesAbc = DB::table('communes')
+            ->where('anomalie', false)
+            ->whereNotNull('code_geographique')
+            ->where('code_geographique', '!=', '')
+            ->distinct()->pluck('code_geographique');
         $codesInpn = DB::table('inpn_znieff_communes')->whereIn('code_commune', $codesAbc)->distinct()->pluck('code_commune')
             ->merge(DB::table('inpn_natura_communes')->whereIn('code_commune', $codesAbc)->distinct()->pluck('code_commune'))
             ->merge(DB::table('inpn_aires_protegees_communes')->whereIn('code_commune', $codesAbc)->distinct()->pluck('code_commune'))

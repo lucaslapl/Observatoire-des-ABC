@@ -270,4 +270,49 @@ class DataFixCommandTest extends TestCase
         $fichier = app(DownloadService::class)->cachePath(config('abc.sources.datagouv'), 'registre ABC (data.gouv)');
         file_put_contents($fichier, $contenu);
     }
+
+    public function test_m34_homonymes_exacts_ne_sont_plus_tranches_par_la_population(): void
+    {
+        // M34 : deux communes au même nom normalisé (« Saint-Jean »), la plus
+        // peuplée dans un autre département. Avant, la plus peuplée était
+        // choisie arbitrairement ; désormais : ambiguïté → file manuelle.
+        $projet = Projet::create([
+            'id' => 'atlas-de-la-biodiversite-communale-commune-de-saint-jean-2024',
+            'nom' => 'ATLAS DE LA BIODIVERSITE COMMUNALE DE SAINT-JEAN',
+            'structure_porteuse' => 'COMMUNE DE SAINT-JEAN',
+            'source' => 'fondsvert-p113-2024',
+            'statut' => 'a_venir',
+        ]);
+
+        Http::fake([
+            'https://geo.api.gouv.fr/communes*' => Http::response([
+                [
+                    'code' => '31555',
+                    'nom' => 'Saint-Jean',
+                    'population' => 50000, // la plus peuplée…
+                    'centre' => ['coordinates' => [1.35, 43.6]],
+                    'departement' => ['code' => '31', 'nom' => 'Haute-Garonne'],
+                    'region' => ['code' => '76', 'nom' => 'Occitanie'],
+                ],
+                [
+                    'code' => '69300',
+                    'nom' => 'Saint-Jean',
+                    'population' => 800, // …mais peut-être la bonne
+                    'centre' => ['coordinates' => [4.8, 45.7]],
+                    'departement' => ['code' => '69', 'nom' => 'Rhône'],
+                    'region' => ['code' => '84', 'nom' => 'Auvergne-Rhône-Alpes'],
+                ],
+            ], 200),
+        ]);
+
+        $this->artisan('abc:data-fix')
+            ->expectsOutputToContain('Homonymes')
+            ->assertExitCode(0);
+
+        // Aucune commune créée arbitrairement, projet mis en file manuelle.
+        $this->assertSame(0, Commune::where('projet_id', $projet->id)->count());
+        $verification = Verification::where('projet_id', $projet->id)->first();
+        $this->assertNotNull($verification);
+        $this->assertStringContainsString('non localisé', (string) $verification->note_auto);
+    }
 }

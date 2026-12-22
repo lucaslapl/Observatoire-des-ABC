@@ -412,6 +412,13 @@ class DataFixCommand extends Command
      * nom normalisé (slug) entre le candidat et le résultat : aucune
      * correspondance approximative n'est acceptée.
      *
+     * M34 : en cas d'homonymes exacts (plusieurs communes au même nom
+     * normalisé), on ne choisit PLUS « la plus peuplée » — critère sans
+     * valeur probante (« Saint-Jean », « Saint-Martin » : la plus peuplée
+     * peut être dans le mauvais département). Seule une correspondance
+     * UNIQUE et géocodée est acceptée ; des homonymes retournent null →
+     * l'appelant met le projet en file de vérification manuelle.
+     *
      * @return array{code: string, nom: string, lon: float, lat: float, departement_code: ?string, departement_nom: ?string, region_nom: ?string}|null
      */
     private function resoudreCommune(string $candidat, ProjectIdService $ids): ?array
@@ -434,28 +441,37 @@ class DataFixCommand extends Command
             }
 
             $slugCandidat = $ids->slug($candidat);
-            $meilleure = null;
+            $correspondances = [];
             foreach ($reponse->json() as $commune) {
                 if ($ids->slug((string) ($commune['nom'] ?? '')) !== $slugCandidat) {
                     continue; // pas de correspondance approximative
                 }
-                if ($meilleure === null || (int) ($commune['population'] ?? 0) > $meilleure['population']) {
-                    $coordonnees = $commune['centre']['coordinates'] ?? null;
-                    $meilleure = [
-                        'population' => (int) ($commune['population'] ?? 0),
-                        'code' => (string) $commune['code'],
-                        'nom' => (string) $commune['nom'],
-                        'lon' => isset($coordonnees[0]) ? (float) $coordonnees[0] : 0.0,
-                        'lat' => isset($coordonnees[1]) ? (float) $coordonnees[1] : 0.0,
-                        'departement_code' => $commune['departement']['code'] ?? null,
-                        'departement_nom' => $commune['departement']['nom'] ?? null,
-                        'region_nom' => $commune['region']['nom'] ?? null,
-                    ];
+                $coordonnees = $commune['centre']['coordinates'] ?? null;
+                $lon = isset($coordonnees[0]) ? (float) $coordonnees[0] : 0.0;
+                $lat = isset($coordonnees[1]) ? (float) $coordonnees[1] : 0.0;
+                if ($lon === 0.0 && $lat === 0.0) {
+                    continue; // sans coordonnées exploitables
                 }
+                $correspondances[] = [
+                    'code' => (string) $commune['code'],
+                    'nom' => (string) $commune['nom'],
+                    'lon' => $lon,
+                    'lat' => $lat,
+                    'departement_code' => $commune['departement']['code'] ?? null,
+                    'departement_nom' => $commune['departement']['nom'] ?? null,
+                    'region_nom' => $commune['region']['nom'] ?? null,
+                ];
             }
 
-            if ($meilleure !== null && ($meilleure['lon'] !== 0.0 || $meilleure['lat'] !== 0.0)) {
-                return $meilleure;
+            // M34 : une seule correspondance = sûre. Des homonymes = ambiguïté
+            // → null (jamais de choix arbitraire), l'appelant mettra le projet
+            // en file de vérification manuelle.
+            if (count($correspondances) === 1) {
+                return $correspondances[0];
+            }
+
+            if (count($correspondances) > 1) {
+                $this->line("  Homonymes pour « {$candidat} » (".implode(', ', array_column($correspondances, 'code')).') : mise en file manuelle, aucun choix arbitraire.');
             }
 
             usleep((int) config('abc.request_delay_ms') * 1000);
