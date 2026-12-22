@@ -2,7 +2,52 @@
 
 > ## Corrections appliquées (session du 2026-12-22)
 >
-> Les points de sécurité immédiats ont été corrigés et testés :
+> ### Lot 2 — « le travail humain n'est jamais perdu » (C4, C5, C6, C7, C14, C15, M38, M40)
+>
+> - **C4** collect et communes : `ProjetRepository::upsertProjet()` ne fait plus
+>   delete + insert ; nouvelle méthode `syncCommunes()` qui préserve les communes
+>   ajoutées par une contribution `commune_ajout` validée (même absentes de la
+>   source) et ne réinsère pas celles retirées par une `commune_retrait` validée
+>   (même présentes dans la source). Upsert sur la clé primaire composite :
+>   les coordonnées géocodées ne sont plus effacées à chaque collect. Le retrait
+>   de la contribution lève la protection (la source reprend la main).
+> - **C5** `retirerNouveauProjet()` détache TOUTES les contributions du projet
+>   avant suppression (pattern d'`applySignalementInexistant`) et refuse le
+>   retrait si le projet a été fusionné (alias).
+> - **C6** retraits en LIFO : `retraitBloqueParContributionPosterieure()` refuse
+>   de retirer une contribution tant qu'une plus récente portant le même état
+>   est publiée (sinon le snapshot restauré écraserait l'effet de la récente).
+>   Sans snapshot « avant », le retrait est refusé si une autre contribution
+>   validée porte l'état.
+> - **C7** transactions + `lockForUpdate()` + re-contrôle du statut dans
+>   `applyContribution`, `revertContribution`, `modifierContribution` et
+>   `ContributionAnonymeService::refuser()` (qui échoue explicitement si la
+>   proposition a été traitée entre-temps).
+> - **C14** `applyNouveauProjet()` refuse de recréer un ID exclu
+>   (`project_exclusions`) ou fusionné (`project_aliases`).
+> - **C15** `deleteStaleProjects()` : les protections (NOT EXISTS vérifications /
+>   contributions / financements) sont portées par le DELETE lui-même — une
+>   écriture humaine concurrente est respectée dans le même ordre SQL.
+> - **M38** `projectStateOf()` préserve les années nulles (plus de cast à 0) ;
+>   le retrait ne restaure les dates que pour les contributions `date_debut`.
+> - **M40** fusion : lien de vérification du doublon préservé (adopté ou gardé
+>   dans la note), `documents_json` fusionnés (union dédoublonnée), financements
+>   dédoublonnés sur `(source, ligne_id)` au lieu d'un update en masse qui
+>   violait la contrainte unique.
+> - **Bonus trouvé en testant** : le modèle `Enrichissement` n'avait pas de
+>   `$primaryKey` (la table a `projet_id` comme PK) → ses `update()`/`delete()`
+>   ciblaient `where id is null` et ne modifiaient **silencieusement aucune
+>   ligne** — la concaténation de description à la fusion était déjà cassée
+>   avant ce lot. Corrigé + annotation `@property`.
+> - **Bonus** : réinitialisation globale des flags d'anomalie au début de
+>   `computeAnomalies()` (rendu nécessaire par l'upsert des communes, corrige
+>   au passage le point M37 « anomalie jamais réinitialisée »).
+>
+> Vérifications lot 2 : **suite PHP complète 575 tests verts** (4301 assertions,
+> dont 13 nouveaux tests C4/C5/C6/C7/C14/M38/M40), Pint OK, PHPStan niveau 5 OK.
+>
+> ### Lot 1 — sécurité immédiate (C1, C2, C3, M5, B4)
+>
 > - **C1** XSS popups : `esc()` partagé dans `map/constants.js`, appliqué à toutes
 >   les valeurs de `popupBuilders.js`, tooltips de `MapExplorer.vue`/`ProjetMap.vue`,
 >   `srcChip`/`delBtn` ; ~20 tests JS ajoutés (103 tests JS au total, tous verts).

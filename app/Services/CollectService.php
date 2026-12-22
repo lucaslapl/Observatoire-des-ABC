@@ -7,10 +7,7 @@ use App\Collectors\FondsVertCollector;
 use App\Collectors\WaybackCollector;
 use App\Models\AuditLog;
 use App\Models\Commune;
-use App\Models\Contribution;
-use App\Models\Financement;
 use App\Models\Projet;
-use App\Models\Verification;
 use App\Support\ApiCache;
 use RuntimeException;
 
@@ -125,36 +122,50 @@ class CollectService
             );
         }
 
+        // C15 — les conditions de protection (pas de vérification, pas de
+        // contribution, pas de financement) sont portées par la requête de
+        // SUPPRESSION elle-même (NOT EXISTS) : une contribution créée entre
+        // le comptage et le delete ne peut plus être emportée en cascade,
+        // la clause WHERE étant réévaluée dans le même ordre SQL.
         $candidates = Projet::query()
             ->whereNotIn('id', $ingestedIds)
-            ->whereNotIn('id', Verification::select('projet_id'))
+            ->whereNotExists(fn ($q) => $q
+                ->selectRaw('1')
+                ->from('verifications')
+                ->whereColumn('verifications.projet_id', 'projets.id'))
             // contributions.projet_id est nullable (propositions d'ABC
-            // manquants : le projet n'existe pas avant la validation) : sans
-            // whereNotNull, le NOT IN contiendrait NULL et ne renverrait
-            // plus aucune ligne — plus aucune suppression, en silence.
-            ->whereNotIn('id', Contribution::select('projet_id')->whereNotNull('projet_id'))
+            // manquants) : whereColumn ne matche jamais NULL, ces lignes ne
+            // protègent donc personne — comportement identique à l'ancien
+            // whereNotIn + whereNotNull.
+            ->whereNotExists(fn ($q) => $q
+                ->selectRaw('1')
+                ->from('contributions')
+                ->whereColumn('contributions.projet_id', 'projets.id'))
             // Un projet financé (Fonds vert) ne disparaît pas avec la ligne
             // de financement : le rattachement est conservé.
-            ->whereNotIn('id', Financement::select('project_id'))
-            ->pluck('id');
+            ->whereNotExists(fn ($q) => $q
+                ->selectRaw('1')
+                ->from('financements')
+                ->whereColumn('financements.project_id', 'projets.id'));
 
-        if ($candidates->isEmpty()) {
+        $nbCandidats = (clone $candidates)->count();
+        if ($nbCandidats === 0) {
             return 0;
         }
 
         $existing = Projet::count();
-        if (! $force && $candidates->count() > $existing / 2) {
+        if (! $force && $nbCandidats > $existing / 2) {
             throw new RuntimeException(sprintf(
                 'Suppression annulée : %d projets sur %d seraient supprimés (une source a-t-elle échoué ?).'.
                 ' Relancez avec --force si cette chute est réellement voulue.',
-                $candidates->count(),
+                $nbCandidats,
                 $existing,
             ));
         }
 
-        Projet::whereIn('id', $candidates)->delete();
-
-        return $candidates->count();
+        // DELETE atomique : les NOT EXISTS sont réévalués dans le même
+        // ordre SQL, une écriture humaine concurrente est donc respectée.
+        return $candidates->delete();
     }
 
     /**

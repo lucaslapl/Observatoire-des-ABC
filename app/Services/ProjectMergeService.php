@@ -79,13 +79,16 @@ class ProjectMergeService
         $stats = DB::transaction(function () use ($doublon, $canonique, $motif, $origine, $parAdmin) {
             $snapshotPath = $this->writePreMergeSnapshot($doublon);
 
+            $financements = $this->mergeFinancements($doublon, $canonique);
+
             $stats = [
                 'communes_deplacees' => $this->mergeCommunes($doublon, $canonique),
                 'snapshots_deplaces' => $this->mergeSnapshots($doublon, $canonique),
                 'verification' => $this->mergeVerification($doublon, $canonique),
                 'contributions_deplacees' => Contribution::where('projet_id', $doublon->id)->update(['projet_id' => $canonique->id]),
                 'enrichissement' => $this->mergeEnrichissement($doublon, $canonique),
-                'financements_deplaces' => Financement::where('project_id', $doublon->id)->update(['project_id' => $canonique->id]),
+                'financements_deplaces' => $financements['deplaces'],
+                'financements_doublons' => $financements['doublons'],
                 'reconciliation' => $this->reconcilierStatutEtDates($doublon, $canonique),
             ];
 
@@ -220,6 +223,16 @@ class ProjectMergeService
 
         $note = trim(($verifCanonique->note ? $verifCanonique->note."\n" : '')
             .'[fusion de '.$doublon->id.'] '.trim((string) $verifDoublon->note));
+
+        // M40 — le lien de vérification du doublon ne doit pas être perdu :
+        // adopté si le canonique n'en a pas, sinon conservé dans la note.
+        $lien = $verifCanonique->lien;
+        if (empty($lien) && ! empty($verifDoublon->lien)) {
+            $lien = $verifDoublon->lien;
+        } elseif (! empty($verifDoublon->lien) && $verifDoublon->lien !== $lien) {
+            $note = trim($note."\n[fusion] Lien du doublon : ".$verifDoublon->lien);
+        }
+
         $noteAuto = $this->doublonsSuspects->nettoyer(
             trim(($verifCanonique->note_auto ? $verifCanonique->note_auto."\n" : '')
                 .trim((string) $verifDoublon->note_auto)),
@@ -228,6 +241,7 @@ class ProjectMergeService
         $verifCanonique->update([
             'etat' => $etat,
             'note' => $note !== '' ? $note : null,
+            'lien' => $lien,
             'note_auto' => $noteAuto,
         ]);
 
@@ -256,13 +270,84 @@ class ProjectMergeService
             return 'déplacé';
         }
 
+        // M40 — les documents du doublon ne sont pas abandonnés : union
+        // dédoublonnée des deux listes.
         $enrichCanonique->update([
             'description' => trim(($enrichCanonique->description ? $enrichCanonique->description."\n" : '')
                 .trim((string) $enrichDoublon->description)),
+            'documents_json' => $this->fusionnerDocuments(
+                $enrichCanonique->documents_json,
+                $enrichDoublon->documents_json,
+            ),
         ]);
         $enrichDoublon->delete();
 
-        return 'unifié (descriptions concaténées)';
+        return 'unifié (descriptions et documents fusionnés)';
+    }
+
+    /**
+     * Union dédoublonnée des documents de deux enrichissements : la fusion
+     * ne doit abandonner aucun document du doublon.
+     *
+     * @param  array<int, mixed>|null  $a
+     * @param  array<int, mixed>|null  $b
+     * @return array<int, mixed>|null
+     */
+    private function fusionnerDocuments(?array $a, ?array $b): ?array
+    {
+        $tous = array_merge($a ?? [], $b ?? []);
+        if ($tous === []) {
+            return null;
+        }
+
+        $vus = [];
+        $resultat = [];
+        foreach ($tous as $doc) {
+            $cle = json_encode($doc);
+            if (isset($vus[$cle])) {
+                continue;
+            }
+            $vus[$cle] = true;
+            $resultat[] = $doc;
+        }
+
+        return $resultat;
+    }
+
+    /**
+     * Migration des financements SANS violer la contrainte d'unicité
+     * (project_id, source, ligne_id) — M40 : l'ancien update en masse
+     * faisait échouer toute la fusion par exception SQL quand les deux
+     * projets portaient le même dossier. Les lignes du doublon déjà
+     * portées par le canonique sont des doublons exacts : supprimées (elles
+     * restent dans le snapshot pré-fusion et l'audit), les autres sont
+     * déplacées.
+     *
+     * @return array{deplaces: int, doublons: int}
+     */
+    private function mergeFinancements(Projet $doublon, Projet $canonique): array
+    {
+        $cles = Financement::where('project_id', $canonique->id)
+            ->get(['source', 'ligne_id'])
+            ->map(static fn (Financement $f): string => $f->source.'|'.$f->ligne_id)
+            ->all();
+
+        $deplaces = 0;
+        $doublons = 0;
+        foreach (Financement::where('project_id', $doublon->id)->get() as $f) {
+            $cle = $f->source.'|'.$f->ligne_id;
+            if (in_array($cle, $cles, true)) {
+                $f->delete();
+                $doublons++;
+
+                continue;
+            }
+            $f->update(['project_id' => $canonique->id]);
+            $cles[] = $cle;
+            $deplaces++;
+        }
+
+        return ['deplaces' => $deplaces, 'doublons' => $doublons];
     }
 
     /**

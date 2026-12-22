@@ -6,9 +6,12 @@ use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
 use App\Models\Verification;
+use App\Services\ContributionAnonymeService;
+use App\Services\ContributionService;
 use App\Services\ProjetRepository;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -841,5 +844,81 @@ class ContributionFlowTest extends TestCase
             'lien' => 'https://exemple.fr/abc-test-ville',
             'source' => 'https://exemple.fr/abc-test-ville',
         ])->assertCreated();
+    }
+
+    public function test_retrait_refuse_tant_quune_contribution_posterieure_existe(): void
+    {
+        $service = app(ContributionService::class);
+
+        // A puis B publiés sur le même projet (état partagé).
+        $a = Contribution::create([
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'payload_json' => ['statut_suggere' => 'termine', 'source' => 'https://exemple.fr/a'],
+            'statut' => 'en_attente',
+        ]);
+        $service->applyContribution($a->id, 'admin');
+        $b = Contribution::create([
+            'projet_id' => $this->projetId,
+            'type' => 'note',
+            'payload_json' => ['note' => 'Note B'],
+            'statut' => 'en_attente',
+        ]);
+        $service->applyContribution($b->id, 'admin');
+
+        // C6 : retirer A tant que B est publiée est refusé — restaurer le
+        // snapshot « avant » de A écraserait l'effet de B, qui resterait
+        // « validee ».
+        $result = $service->revertContribution($a->id, 'admin');
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('plus récente', $result['error']);
+        $this->assertSame('validee', $a->fresh()->statut);
+
+        // LIFO : on retire B d'abord, puis A devient retirable.
+        $this->assertTrue($service->revertContribution($b->id, 'admin')['ok']);
+        $this->assertTrue($service->revertContribution($a->id, 'admin')['ok']);
+    }
+
+    public function test_retrait_dune_note_ne_reecrit_pas_les_annees_a_zero(): void
+    {
+        // M38 : projet SANS années — le cast (int) null === 0 ne doit pas
+        // écrire « annee_debut = 0 » lors du retrait.
+        Projet::where('id', $this->projetId)->update(['annee_debut' => null, 'annee_fin' => null]);
+        $service = app(ContributionService::class);
+
+        $c = Contribution::create([
+            'projet_id' => $this->projetId,
+            'type' => 'note',
+            'payload_json' => ['note' => 'Note sans dates'],
+            'statut' => 'en_attente',
+        ]);
+        $service->applyContribution($c->id, 'admin');
+        $this->assertTrue($service->revertContribution($c->id, 'admin')['ok']);
+
+        $projet = Projet::find($this->projetId);
+        $this->assertNull($projet->annee_debut);
+        $this->assertNull($projet->annee_fin);
+    }
+
+    public function test_refuser_une_contribution_deja_traitee_echoue_sans_l_ecraser(): void
+    {
+        // C7 : re-contrôle du statut sous verrou dans ContributionAnonymeService
+        // ::refuser — une validation concurrente ne peut pas être écrasée
+        // par un refus tardif.
+        $c = Contribution::create([
+            'projet_id' => $this->projetId,
+            'type' => 'statut',
+            'payload_json' => ['statut_suggere' => 'termine', 'source' => 'https://exemple.fr/a'],
+            'statut' => 'validee',
+        ]);
+
+        try {
+            app(ContributionAnonymeService::class)->refuser($c, 'admin', ['statut_incorrect'], null);
+            $this->fail('Le refus d une contribution déjà traitée doit échouer.');
+        } catch (ValidationException) {
+            // Attendu : re-contrôle du statut sous verrou.
+        }
+
+        $this->assertSame('validee', $c->fresh()->statut);
     }
 }

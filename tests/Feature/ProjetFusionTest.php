@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Contribution;
+use App\Models\Enrichissement;
 use App\Models\Financement;
 use App\Models\ProjectAlias;
 use App\Models\Projet;
@@ -251,5 +252,97 @@ class ProjetFusionTest extends TestCase
             ->getJson('/api/admin/projets/recherche?q=inconnu-au-bataillon')
             ->assertOk()
             ->assertJsonPath('projets.0.id', null);
+    }
+
+    public function test_fusion_avec_financement_en_doublon_ne_casse_pas(): void
+    {
+        // M40 : même dossier Fonds vert sur les deux projets — l'ancien
+        // update en masse violait la contrainte unique
+        // (project_id, source, ligne_id) et faisait échouer toute la fusion.
+        Financement::create([
+            'project_id' => $this->canonique->id,
+            'source' => 'fonds_vert_2024',
+            'ligne_id' => 'ligne-fusion-1', // même ligne que le doublon (setUp)
+            'beneficiaire' => 'Commune de Fusion-Canonique',
+            'annee_financement' => 2024,
+            'montant' => '50000',
+            'ligne_brute' => 'Atlas;Commune de Fusion-Canonique;50000',
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->postJson("/api/admin/projets/{$this->doublon->id}/fusion", [
+            'canonique_id' => $this->canonique->id,
+            'motif' => 'test doublon financement',
+        ])->assertOk()->assertJsonPath('ok', true);
+
+        // Une seule ligne conservée sur le canonique (la sienne) ; le
+        // doublon exact est supprimé (conservé dans le snapshot pré-fusion).
+        $this->assertSame(1, Financement::where('project_id', $this->canonique->id)
+            ->where('ligne_id', 'ligne-fusion-1')->count());
+        $this->assertDatabaseHas('financements', [
+            'project_id' => $this->canonique->id,
+            'beneficiaire' => 'Commune de Fusion-Canonique',
+        ]);
+        $this->assertDatabaseMissing('projets', ['id' => $this->doublon->id]);
+    }
+
+    public function test_fusion_preserve_le_lien_de_verification_du_doublon(): void
+    {
+        // M40 : le lien de vérification du doublon ne doit pas être perdu.
+        Verification::where('projet_id', $this->doublon->id)->update([
+            'etat' => 'confirme_termine',
+            'lien' => 'https://exemple.fr/source-doublon',
+        ]);
+        Verification::create([
+            'projet_id' => $this->canonique->id,
+            'etat' => 'a_verifier',
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->postJson("/api/admin/projets/{$this->doublon->id}/fusion", [
+            'canonique_id' => $this->canonique->id,
+            'motif' => 'test lien verification',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->canonique->id,
+            'lien' => 'https://exemple.fr/source-doublon',
+            'etat' => 'confirme_termine',
+        ]);
+    }
+
+    public function test_fusion_fusionne_les_documents_des_enrichissements(): void
+    {
+        // M40 : les documents_json du doublon ne sont plus abandonnés.
+        Enrichissement::create([
+            'projet_id' => $this->canonique->id,
+            'description' => 'Desc canonique',
+            'documents_json' => [['titre' => 'Doc A', 'url' => 'https://a.fr']],
+        ]);
+        Enrichissement::create([
+            'projet_id' => $this->doublon->id,
+            'description' => 'Desc doublon',
+            'documents_json' => [
+                ['titre' => 'Doc B', 'url' => 'https://b.fr'],
+                ['titre' => 'Doc A', 'url' => 'https://a.fr'], // doublon exact
+            ],
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->postJson("/api/admin/projets/{$this->doublon->id}/fusion", [
+            'canonique_id' => $this->canonique->id,
+            'motif' => 'test documents',
+        ])->assertOk();
+
+        $enrich = Enrichissement::where('projet_id', $this->canonique->id)->first();
+        $this->assertCount(2, $enrich->documents_json); // A dédoublonné + B
+        $this->assertStringContainsString('Desc doublon', (string) $enrich->description);
+        $this->assertDatabaseMissing('enrichissements', ['projet_id' => $this->doublon->id]);
     }
 }

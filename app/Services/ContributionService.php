@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Commune;
 use App\Models\Contribution;
+use App\Models\ProjectAlias;
 use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Models\Verification;
 use App\Support\ApiCache;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Port de src/contributions.ts : application, retrait et correction des
@@ -175,17 +177,35 @@ class ContributionService
 
     /**
      * Applique une contribution (statut en_attente -> validee).
+     *
+     * Transaction + verrou pessimiste sur la ligne de contribution, avec
+     * re-contrôle du statut DANS la transaction : deux modérateurs ne
+     * peuvent plus traiter la même proposition simultanément (double
+     * validation, validation/refus croisés), et toute exception en cours
+     * de route annule l'ensemble des écritures (projet, communes,
+     * vérification, statut, audit).
      */
     public function applyContribution(int $id, string $admin): array
     {
-        $c = Contribution::find($id);
-        if (! $c) {
-            return ['ok' => false, 'error' => 'Contribution introuvable'];
-        }
-        if ($c->statut !== 'en_attente') {
-            return ['ok' => false, 'error' => 'Contribution déjà traitée'];
-        }
+        return DB::transaction(function () use ($id, $admin): array {
+            $c = Contribution::whereKey($id)->lockForUpdate()->first();
+            if (! $c) {
+                return ['ok' => false, 'error' => 'Contribution introuvable'];
+            }
+            if ($c->statut !== 'en_attente') {
+                return ['ok' => false, 'error' => 'Contribution déjà traitée'];
+            }
 
+            return $this->applyContributionVerrouillee($c, $admin);
+        });
+    }
+
+    /**
+     * Corps de l'application : appelé avec la contribution déjà verrouillée
+     * et vérifiée « en_attente » (voir applyContribution).
+     */
+    private function applyContributionVerrouillee(Contribution $c, string $admin): array
+    {
         if ($c->type === 'nouveau_projet') {
             return $this->applyNouveauProjet($c, $admin);
         }
@@ -228,7 +248,7 @@ class ContributionService
         $apres = $this->projectStateOf($c->projet_id);
         $c->update(['statut' => 'validee', 'traite_par' => $admin, 'traite_le' => now()]);
         AuditLog::create([
-            'contribution_id' => $id,
+            'contribution_id' => $c->id,
             'action' => 'validee',
             'avant' => json_encode($avant),
             'apres' => json_encode($apres),
@@ -251,10 +271,25 @@ class ContributionService
      */
     public function modifierContribution(int $id, string $admin, array $payload, ?string $commentaire = null): array
     {
-        $c = Contribution::find($id);
-        if (! $c) {
-            return ['ok' => false, 'error' => 'Contribution introuvable'];
-        }
+        return DB::transaction(function () use ($id, $admin, $payload, $commentaire): array {
+            $c = Contribution::whereKey($id)->lockForUpdate()->first();
+            if (! $c) {
+                return ['ok' => false, 'error' => 'Contribution introuvable'];
+            }
+
+            return $this->modifierContributionVerrouillee($c, $admin, $payload, $commentaire);
+        });
+    }
+
+    /**
+     * Corps de la modification : appelé avec la contribution déjà
+     * verrouillée (voir modifierContribution).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{ok: bool, error?: string}
+     */
+    private function modifierContributionVerrouillee(Contribution $c, string $admin, array $payload, ?string $commentaire): array
+    {
         if (! in_array($c->type, self::TYPES_MODIFIABLES, true)) {
             return ['ok' => false, 'error' => 'Ce type de contribution ne peut pas être modifié : '.
                 'retirez-la, puis appliquez la correction directement si besoin.'];
@@ -306,7 +341,7 @@ class ContributionService
             'traite_le' => now(),
         ]);
         AuditLog::create([
-            'contribution_id' => $id,
+            'contribution_id' => $c->id,
             'action' => 'modifiee',
             // projet_id au premier niveau : le journal public résout la
             // fiche concernée même si la contribution venait à être
@@ -348,14 +383,39 @@ class ContributionService
         return $restantes === [] ? null : implode("\n", $restantes);
     }
 
+    /**
+     * Retire une contribution publiée (admin / modérateur, a posteriori).
+     *
+     * Transaction + verrou pessimiste comme applyContribution. Le retrait
+     * des types qui portent l'état partagé (statut, dates, note, lien,
+     * structure…) se fait dans l'ORDRE INVERSE de publication (LIFO) : on
+     * refuse tant qu'une contribution plus récente existe encore, sinon
+     * restaurer le snapshot « avant » écraserait l'effet de cette dernière
+     * tout en la laissant « validee ».
+     */
     public function revertContribution(int $id, string $admin): array
     {
-        $c = Contribution::find($id);
-        if (! $c) {
-            return ['ok' => false, 'error' => 'Contribution introuvable'];
-        }
-        if ($c->statut !== 'validee') {
-            return ['ok' => false, 'error' => 'Seule une contribution validée est réversible'];
+        return DB::transaction(function () use ($id, $admin): array {
+            $c = Contribution::whereKey($id)->lockForUpdate()->first();
+            if (! $c) {
+                return ['ok' => false, 'error' => 'Contribution introuvable'];
+            }
+            if ($c->statut !== 'validee') {
+                return ['ok' => false, 'error' => 'Seule une contribution validée est réversible'];
+            }
+
+            return $this->revertContributionVerrouillee($c, $admin);
+        });
+    }
+
+    /**
+     * Corps du retrait : appelé avec la contribution déjà verrouillée et
+     * vérifiée « validee » (voir revertContribution).
+     */
+    private function revertContributionVerrouillee(Contribution $c, string $admin): array
+    {
+        if ($refus = $this->retraitBloqueParContributionPosterieure($c)) {
+            return $refus;
         }
 
         if ($c->type === 'nouveau_projet') {
@@ -378,7 +438,7 @@ class ContributionService
             return $this->revertStructurePorteuse($c, $admin);
         }
 
-        $audit = AuditLog::where('contribution_id', $id)
+        $audit = AuditLog::where('contribution_id', $c->id)
             ->where('action', 'validee')
             ->latest('id')
             ->first();
@@ -390,10 +450,27 @@ class ContributionService
         if ($avant) {
             $this->applyState($c->projet_id, $avant);
         } else {
+            // Pas de snapshot « avant » (donnée héritée) : on ne supprime
+            // la vérification que si aucune autre contribution validée ne
+            // porte le même état — sinon son effet serait perdu.
+            $autrePorteur = Contribution::where('projet_id', $c->projet_id)
+                ->whereKeyNot($c->id)
+                ->where('statut', 'validee')
+                ->whereIn('type', self::TYPES_MODIFIABLES)
+                ->exists();
+            if ($autrePorteur) {
+                return ['ok' => false, 'error' => 'Retrait refusé : aucune trace « avant » dans le journal '
+                   .'et une autre contribution validée porte cet état. Corrigez directement la fiche '
+                   .'depuis le panneau de modération.'];
+            }
             Verification::where('projet_id', $c->projet_id)->delete();
         }
 
-        if ($avant && (array_key_exists('annee_debut', $avant) || array_key_exists('annee_fin', $avant))) {
+        // M38 : ne restaurer les années que pour une contribution de dates
+        // (un retrait de « note » ou « statut » ne doit jamais réécrire
+        // annee_debut/annee_fin), et en préservant les null.
+        if ($c->type === 'date_debut' && $avant
+            && (array_key_exists('annee_debut', $avant) || array_key_exists('annee_fin', $avant))) {
             Projet::where('id', $c->projet_id)->update([
                 'annee_debut' => $avant['annee_debut'] ?? null,
                 'annee_fin' => $avant['annee_fin'] ?? null,
@@ -402,7 +479,7 @@ class ContributionService
 
         $c->update(['statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
         AuditLog::create([
-            'contribution_id' => $id,
+            'contribution_id' => $c->id,
             'action' => 'retiree',
             'avant' => $etatAvant ? json_encode($etatAvant) : null,
             'apres' => $avant ? json_encode($avant) : null,
@@ -410,6 +487,40 @@ class ContributionService
         ]);
 
         return ['ok' => true];
+    }
+
+    /**
+     * C6 — garde-fou LIFO : refuse le retrait d'une contribution portant
+     * l'état partagé (statut, dates, note, lien, texte, structure) tant
+     * qu'une contribution PLUS RÉCENTE du même type d'état est encore
+     * validée sur le projet. Restaurer le snapshot « avant » de l'ancienne
+     * écraserait sinon l'effet de la récente, qui resterait « validee ».
+     * Les retraits se font donc dans l'ordre inverse de publication.
+     *
+     * @return array{ok: false, error: string}|null
+     */
+    private function retraitBloqueParContributionPosterieure(Contribution $c): ?array
+    {
+        if (! in_array($c->type, self::TYPES_MODIFIABLES, true)) {
+            return null;
+        }
+
+        $posterieure = Contribution::where('projet_id', $c->projet_id)
+            ->whereKeyNot($c->id)
+            ->where('statut', 'validee')
+            ->whereIn('type', self::TYPES_MODIFIABLES)
+            ->where('id', '>', $c->id)
+            ->orderBy('id')
+            ->first();
+
+        if (! $posterieure) {
+            return null;
+        }
+
+        return ['ok' => false, 'error' => "Retrait refusé : une contribution plus récente (#{$posterieure->id}, "
+            ."type « {$posterieure->type} ») est encore publiée sur ce projet. Retirez-la d'abord : "
+            .'les retraits se font dans l’ordre inverse de publication pour ne jamais écraser '
+            .'un travail humain plus récent.'];
     }
 
     /**
@@ -436,6 +547,19 @@ class ContributionService
         if (Projet::whereKey($id)->exists()) {
             return ['ok' => false, 'error' => "Un projet identique existe déjà ({$id}) : ".
                 "refusez la proposition, l'ABC figure déjà dans l'Observatoire."];
+        }
+
+        // C14 — un ABC exclu par un admin ou fusionné (alias) ne doit
+        // JAMAIS être recréé par une proposition : l'exclusion et la
+        // fusion priment sur le guichet de proposition.
+        if (ProjectExclusion::where('projet_id', $id)->exists()) {
+            return ['ok' => false, 'error' => "Ce projet a été exclu de l'Observatoire ({$id}) : ".
+                'la proposition est refusée, l exclusion reste prioritaire. '
+                .'Si l exclusion est une erreur, levez-la depuis le panneau d administration.'];
+        }
+        if (ProjectAlias::where('alias_project_id', $id)->exists()) {
+            return ['ok' => false, 'error' => "Ce projet a été fusionné avec un autre ABC ({$id}) : ".
+                'la proposition est refusée, utilisez la fiche du projet canonique.'];
         }
 
         $statutSuggere = (string) ($payload['statut_suggere'] ?? '');
@@ -485,24 +609,43 @@ class ContributionService
 
     /**
      * Retrait d'une proposition validée : supprime le projet créé (ses
-     * communes et son verdict partent en cascade). La contribution est
-     * détachée du projet AVANT la suppression : la FK cascade supprimerait
-     * sinon la contribution elle-même, or la proposition doit rester
-     * tracée (statut retiree) — le travail humain n'est jamais perdu.
+     * communes et son verdict partent en cascade). TOUTES les contributions
+     * du projet sont détachées AVANT la suppression — la FK cascade les
+     * effacerait, or le travail humain reste tracé (même pattern que
+     * applySignalementInexistant) : la proposition d'origine comme les
+     * corrections ultérieures conservent leur payload, leur auteur et leur
+     * statut. Le retrait est refusé si le projet a été fusionné (alias) :
+     * supprimer le canonique emporterait le travail fusionné.
      */
     protected function retirerNouveauProjet(Contribution $c, string $admin): array
     {
         $projetId = (string) $c->projet_id;
+        $projet = Projet::find($projetId);
+        if (! $projet) {
+            return ['ok' => false, 'error' => 'Projet introuvable (déjà supprimé ?)'];
+        }
+
+        if (ProjectAlias::where('alias_project_id', $projetId)->exists()
+            || ProjectAlias::where('project_id', $projetId)->exists()) {
+            return ['ok' => false, 'error' => 'Ce projet a été fusionné avec un autre ABC : le retrait est refusé '
+                .'pour ne pas perdre le travail humain fusionné (contributions, verdict, communes).'];
+        }
+
         $avant = $this->projectStateOf($projetId);
 
+        // Détacher toutes les contributions du projet avant la suppression
+        // (la FK cascade les effacerait sinon).
+        $detachees = Contribution::where('projet_id', $projetId)->pluck('id')->all();
+        Contribution::where('projet_id', $projetId)->update(['projet_id' => null]);
+
         $c->update(['projet_id' => null, 'statut' => 'retiree', 'traite_par' => $admin, 'traite_le' => now()]);
-        Projet::whereKey($projetId)->delete();
+        $projet->delete();
 
         AuditLog::create([
             'contribution_id' => $c->id,
             'action' => 'retiree',
             'avant' => $avant ? json_encode($avant) : null,
-            'apres' => null,
+            'apres' => json_encode(['contributions_detachees' => $detachees], JSON_UNESCAPED_UNICODE),
             'par_admin' => $admin,
         ]);
 
@@ -1055,8 +1198,10 @@ class ContributionService
             'etat' => $v->etat ?? 'a_verifier',
             'note' => $v->note ?? null,
             'lien' => $v->lien ?? null,
-            'annee_debut' => $p ? (int) $p->annee_debut : null,
-            'annee_fin' => $p ? (int) $p->annee_fin : null,
+            // M38 : préserver les null — (int) null === 0 écrirait
+            // « annee_debut = 0 » lors d'une restauration de snapshot.
+            'annee_debut' => $p !== null && $p->annee_debut !== null ? (int) $p->annee_debut : null,
+            'annee_fin' => $p !== null && $p->annee_fin !== null ? (int) $p->annee_fin : null,
         ];
     }
 

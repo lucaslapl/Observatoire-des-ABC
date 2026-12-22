@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Contribution;
+use App\Models\ProjectAlias;
+use App\Models\ProjectExclusion;
 use App\Models\Projet;
 use App\Models\User;
 use App\Services\CollectService;
@@ -327,5 +329,114 @@ class PropositionAbcTest extends TestCase
         ])->assertSessionHasErrors('lien');
 
         $this->assertDatabaseCount('contributions', 0);
+    }
+
+    public function test_proposition_refusee_si_projet_exclu(): void
+    {
+        // C14 : un ABC exclu par un admin ne doit jamais être recréé par
+        // le guichet de proposition.
+        $this->fakeGeoApi();
+        ProjectExclusion::create([
+            'projet_id' => $this->idCalcule(),
+            'motif' => 'ABC fantaisiste exclu par un admin',
+            'par_admin' => 'admin',
+        ]);
+
+        $this->actingAs($this->contributeur)
+            ->post('/proposer-abc', $this->proposition())
+            ->assertRedirect(route('proposer-abc'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('projets', ['id' => $this->idCalcule()]);
+        $this->assertDatabaseCount('contributions', 0);
+    }
+
+    public function test_proposition_refusee_si_projet_fusionne_alias(): void
+    {
+        // C14 : idem pour un ABC fusionné (alias d'un canonique).
+        $this->fakeGeoApi();
+        $canonique = Projet::create([
+            'id' => 'abc-canonique-existant',
+            'nom' => 'ABC Canonique Existant',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        ProjectAlias::create([
+            'project_id' => $canonique->id,
+            'alias_project_id' => $this->idCalcule(),
+            'alias_slug' => 'abc-de-saint-mathieu',
+        ]);
+
+        $this->actingAs($this->contributeur)
+            ->post('/proposer-abc', $this->proposition())
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseMissing('projets', ['id' => $this->idCalcule()]);
+        $this->assertDatabaseCount('contributions', 0);
+    }
+
+    public function test_retrait_nouveau_projet_detache_aussi_les_autres_contributions(): void
+    {
+        // C5 : la FK cascade ne doit emporter aucune contribution — toutes
+        // sont détachées et conservées avant la suppression du projet.
+        $this->fakeGeoApi();
+        $this->actingAs($this->contributeur)->post('/proposer-abc', $this->proposition());
+
+        $id = $this->idCalcule();
+        $proposition = Contribution::where('type', 'nouveau_projet')->first();
+
+        // Seconde contribution humaine sur le projet créé.
+        $seconde = Contribution::create([
+            'projet_id' => $id,
+            'user_id' => $this->contributeur->id,
+            'type' => 'statut',
+            'payload_json' => ['statut_suggere' => 'termine', 'source' => 'https://exemple.fr/source'],
+            'statut' => 'validee',
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/contributions/{$proposition->id}/retirer")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('projets', ['id' => $id]);
+        $this->assertDatabaseHas('contributions', [
+            'id' => $seconde->id,
+            'projet_id' => null,
+            'statut' => 'validee',
+        ]);
+        $this->assertDatabaseHas('contributions', [
+            'id' => $proposition->id,
+            'projet_id' => null,
+            'statut' => 'retiree',
+        ]);
+    }
+
+    public function test_retrait_nouveau_projet_refuse_si_projet_fusionne(): void
+    {
+        // C5 : le projet proposé est devenu le canonique d'une fusion —
+        // le retirer supprimerait le travail fusionné : refusé.
+        $this->fakeGeoApi();
+        $this->actingAs($this->contributeur)->post('/proposer-abc', $this->proposition());
+
+        $id = $this->idCalcule();
+        $proposition = Contribution::where('type', 'nouveau_projet')->first();
+        ProjectAlias::create([
+            'project_id' => $id,
+            'alias_project_id' => 'abc-ancien-doublon',
+            'alias_slug' => 'abc-ancien-doublon',
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/contributions/{$proposition->id}/retirer")
+            ->assertStatus(400);
+
+        $this->assertDatabaseHas('projets', ['id' => $id]);
+        $this->assertDatabaseHas('contributions', ['id' => $proposition->id, 'statut' => 'validee']);
     }
 }

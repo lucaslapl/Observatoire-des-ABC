@@ -103,6 +103,14 @@ class AnomalyService
      */
     public function computeAnomalies(): int
     {
+        // Réinitialisation globale AVANT recalcul : une anomalie corrigée,
+        // un groupe redevenu mono-commune ou une commune sans coordonnées ne
+        // doivent pas rester flaguées indéfiniment. Indispensable depuis que
+        // la synchronisation des communes se fait par upsert (ProjetRepository
+        // ::syncCommunes) : l'ancien delete + insert du collect réinitialisait
+        // ces flags implicitement.
+        Commune::query()->update(['anomalie' => false, 'distance_centre_km' => null]);
+
         $rows = Commune::query()
             ->select(['projet_id', 'code_geographique', 'lon', 'lat'])
             ->whereNotNull('lon')

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Collectors\WaybackCollector;
+use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\ProjectExclusion;
 use App\Models\Projet;
@@ -393,5 +394,117 @@ class CollectServiceTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('projets', ['id' => 'projet-ligne', 'annee_debut' => 2027]);
+    }
+
+    public function test_upsert_preserve_une_commune_ajoutee_par_lhumain(): void
+    {
+        Projet::create([
+            'id' => 'projet-perimetre',
+            'nom' => 'ABC Périmètre',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::insert([
+            ['projet_id' => 'projet-perimetre', 'code_geographique' => '34001', 'libelle_geographique' => 'Source A', 'created_at' => now(), 'updated_at' => now()],
+            // Ajoutée par un humain, ABSENTE de la prochaine source :
+            ['projet_id' => 'projet-perimetre', 'code_geographique' => '34999', 'libelle_geographique' => 'Ajout Humain', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        Contribution::create([
+            'projet_id' => 'projet-perimetre',
+            'type' => 'commune_ajout',
+            'payload_json' => ['communes' => [['code' => '34999', 'nom' => 'Ajout Humain']]],
+            'statut' => 'validee',
+        ]);
+
+        $source = [
+            'id' => 'projet-perimetre',
+            'nom' => 'ABC Périmètre',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+            'communes' => [
+                ['code_geographique' => '34001', 'libelle_geographique' => 'Source A v2'],
+            ],
+        ];
+        app(ProjetRepository::class)->upsertProjet($source);
+
+        // C4 : l'ajout humain survit au collect, la source met à jour la sienne.
+        $this->assertDatabaseHas('communes', ['projet_id' => 'projet-perimetre', 'code_geographique' => '34999']);
+        $this->assertDatabaseHas('communes', ['projet_id' => 'projet-perimetre', 'code_geographique' => '34001', 'libelle_geographique' => 'Source A v2']);
+
+        // Le retrait de la contribution lève la protection : la source
+        // reprend la main au collect suivant.
+        Contribution::where('projet_id', 'projet-perimetre')->update(['statut' => 'retiree']);
+        app(ProjetRepository::class)->upsertProjet($source);
+        $this->assertDatabaseMissing('communes', ['projet_id' => 'projet-perimetre', 'code_geographique' => '34999']);
+    }
+
+    public function test_upsert_ne_reinsere_pas_une_commune_retiree_par_lhumain(): void
+    {
+        Projet::create([
+            'id' => 'projet-retrait',
+            'nom' => 'ABC Retrait',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::insert([
+            ['projet_id' => 'projet-retrait', 'code_geographique' => '34001', 'libelle_geographique' => 'A', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        Contribution::create([
+            'projet_id' => 'projet-retrait',
+            'type' => 'commune_retrait',
+            'payload_json' => ['codes' => ['34002']],
+            'statut' => 'validee',
+        ]);
+
+        app(ProjetRepository::class)->upsertProjet([
+            'id' => 'projet-retrait',
+            'nom' => 'ABC Retrait',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+            'communes' => [
+                ['code_geographique' => '34001', 'libelle_geographique' => 'A'],
+                // 34002 figure ENCORE dans la source : le retrait humain prime.
+                ['code_geographique' => '34002', 'libelle_geographique' => 'B'],
+            ],
+        ]);
+
+        $this->assertDatabaseHas('communes', ['projet_id' => 'projet-retrait', 'code_geographique' => '34001']);
+        $this->assertDatabaseMissing('communes', ['projet_id' => 'projet-retrait', 'code_geographique' => '34002']);
+    }
+
+    public function test_upsert_preserve_les_coordonnees_geocodees(): void
+    {
+        Projet::create([
+            'id' => 'projet-geo',
+            'nom' => 'ABC Geo',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::insert([[
+            'projet_id' => 'projet-geo',
+            'code_geographique' => '34001',
+            'libelle_geographique' => 'A',
+            'lon' => 3.85,
+            'lat' => 43.75,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]]);
+
+        app(ProjetRepository::class)->upsertProjet([
+            'id' => 'projet-geo',
+            'nom' => 'ABC Geo',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+            'communes' => [['code_geographique' => '34001', 'libelle_geographique' => 'A v2']],
+        ]);
+
+        // L'upsert ne réinitialise plus lon/lat (l'ancien delete + insert
+        // les effaçait à chaque collect).
+        $this->assertDatabaseHas('communes', [
+            'projet_id' => 'projet-geo',
+            'code_geographique' => '34001',
+            'lon' => 3.85,
+            'lat' => 43.75,
+        ]);
     }
 }

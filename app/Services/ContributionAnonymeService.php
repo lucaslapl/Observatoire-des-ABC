@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Canal de contribution anonyme : tout visiteur, sans compte, peut
@@ -249,26 +250,41 @@ class ContributionAnonymeService
      */
     public function refuser(Contribution $contribution, string $admin, array $raisons, ?string $note): void
     {
-        $raisons = array_values(array_intersect($raisons, array_keys(self::RAISONS_REFUS)));
+        DB::transaction(function () use ($contribution, $admin, $raisons, $note): void {
+            // Verrou pessimiste + re-contrôle du statut DANS la transaction :
+            // une validation concurrente (panneau ou lien email) ne peut
+            // plus être écrasée par un refus tardif — et inversement via
+            // applyContribution. Si la proposition a été traitée entre-
+            // temps, on échoue explicitement plutôt que d'écrire un statut
+            // contradictoire.
+            $c = Contribution::whereKey($contribution->id)->lockForUpdate()->first();
+            if (! $c || $c->statut !== 'en_attente') {
+                throw ValidationException::withMessages([
+                    'contribution' => ['Cette proposition a déjà été traitée entre-temps : rechargez la file d attente.'],
+                ]);
+            }
 
-        $contribution->update([
-            'statut' => 'refusee',
-            'traite_par' => $admin,
-            'traite_le' => now(),
-            'raisons_refus_json' => $raisons,
-            'note_admin' => $note,
-        ]);
+            $raisons = array_values(array_intersect($raisons, array_keys(self::RAISONS_REFUS)));
 
-        AuditLog::create([
-            'contribution_id' => $contribution->id,
-            'action' => 'refusee',
-            'avant' => json_encode(['projet_id' => $contribution->projet_id, 'statut' => 'en_attente']),
-            'apres' => json_encode([
-                'projet_id' => $contribution->projet_id,
-                'raisons' => $raisons,
-            ], JSON_UNESCAPED_UNICODE),
-            'par_admin' => $admin,
-        ]);
+            $c->update([
+                'statut' => 'refusee',
+                'traite_par' => $admin,
+                'traite_le' => now(),
+                'raisons_refus_json' => $raisons,
+                'note_admin' => $note,
+            ]);
+
+            AuditLog::create([
+                'contribution_id' => $c->id,
+                'action' => 'refusee',
+                'avant' => json_encode(['projet_id' => $c->projet_id, 'statut' => 'en_attente']),
+                'apres' => json_encode([
+                    'projet_id' => $c->projet_id,
+                    'raisons' => $raisons,
+                ], JSON_UNESCAPED_UNICODE),
+                'par_admin' => $admin,
+            ]);
+        });
     }
 
     /**
