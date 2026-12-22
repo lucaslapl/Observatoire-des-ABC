@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
 import Breadcrumbs from '../Components/Breadcrumbs.vue';
+import { formatDateProp } from '../utils/dates.js';
 
 const props = defineProps({
     actualite: { type: Object, required: true },
@@ -14,8 +15,9 @@ const site = computed(() => page.props.site || {});
 
 const a = computed(() => props.actualite);
 
-const formatDate = (d) =>
-    d ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date(d)) : '';
+// date_publication est un jour seul (« YYYY-MM-DD ») : pas de décalage de
+// fuseau (M18), le rendu SSR (UTC) et le client affichent le même jour.
+const formatDate = (d) => formatDateProp(d, { dateStyle: 'long' });
 
 const crumbs = computed(() => [
     { label: 'Actualités', url: '/actualites' },

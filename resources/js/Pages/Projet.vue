@@ -102,8 +102,14 @@ const fmtHistoriqueDate = (d) => {
 
 /* La mini-carte vit dans Components/ProjetMap.vue et n'est montée qu'une
    seule fois : en colonne de droite (sticky) sur desktop, juste sous
-   l'encadré d'infos en mobile — d'où le suivi du breakpoint lg (992px). */
-const isDesktop = ref(typeof window !== 'undefined' ? window.matchMedia('(min-width: 992px)').matches : true);
+   l'encadré d'infos en mobile — d'où le suivi du breakpoint lg (992px).
+   M7 : la valeur INITIALE est toujours `true` (branche desktop), identique
+   côté SSR et côté client — sinon le client mobile (matchMedia false)
+   produirait un arbre différent du HTML SSR et casserait l'hydratation
+   (M6). La valeur réelle est appliquée au montage, puis suivie par le
+   listener matchMedia. La carte étant du JS Leaflet, son apparition après
+   le montage en mobile est sans consequence. */
+const isDesktop = ref(true);
 let mq = null;
 const onMqChange = (e) => { isDesktop.value = e.matches; };
 onMounted(() => {

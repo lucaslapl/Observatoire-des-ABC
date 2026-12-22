@@ -11,6 +11,7 @@ use App\Services\StatusService;
 use App\Services\VerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class VerificationController extends Controller
@@ -61,80 +62,111 @@ class VerificationController extends Controller
             $note = $note !== null ? "{$note}\n— Dates confirmées : {$ligne}" : "Dates confirmées : {$ligne}";
         }
 
-        $previous = Verification::find($validated['projet_id']);
-        $avant = $previous ? [
-            'projet_id' => $previous->projet_id,
-            'etat' => $previous->etat,
-            'note' => $previous->note,
-            'lien' => $previous->lien,
-            'verifie_par' => $previous->verifie_par,
-        ] : null;
         $user = $request->user();
 
-        Verification::updateOrCreate(
-            ['projet_id' => $validated['projet_id']],
-            [
-                'etat' => $etat,
-                'note' => $note,
-                'lien' => $validated['lien'] ?? null,
-                'verifie_le' => now(),
-                'verifie_par' => $user->name,
-            ],
-        );
+        // Transaction + verrous pessimistes (M10) : deux verdicts simultanés
+        // sur le même projet sont sérialisés et le second lit l'état
+        // réellement commité. Un verdict identique à l'état courant (double
+        // clic, double envoi) ne réécrit rien et ne duplique pas l'audit.
+        return DB::transaction(function () use ($validated, $etat, $note, $user) {
+            $projetId = $validated['projet_id'];
+            $projet = Projet::whereKey($projetId)->lockForUpdate()->first();
+            if (! $projet) {
+                return response()->json(['error' => 'Projet introuvable.'], 404);
+            }
+            $verification = Verification::where('projet_id', $projetId)->lockForUpdate()->first();
 
-        // Les années ne sont envoyées que pour une correction de date : l'année
-        // de début seule suffit (l'année de fin absente est alors effacée,
-        // même pipeline que les suggestions de type date_debut).
-        if ($validated['etat'] === 'confirme_date'
-            && (array_key_exists('annee_debut', $validated) || array_key_exists('annee_fin', $validated))
-        ) {
-            Projet::where('id', $validated['projet_id'])->update([
-                'annee_debut' => $validated['annee_debut'] ?? null,
-                'annee_fin' => $validated['annee_fin'] ?? null,
-            ]);
-        }
+            // Les années ne sont envoyées que pour une correction de date.
+            $anneesEnvoyees = $validated['etat'] === 'confirme_date'
+                && (array_key_exists('annee_debut', $validated) || array_key_exists('annee_fin', $validated));
 
-        // Structure porteuse renseignée manuellement (registre OFB
-        // incomplet) : appliquée au projet, et tracée dans note_auto par la
-        // ligne « Structure porteuse confirmée : … » — ce marqueur protège
-        // la valeur contre l'écrasement par le collect (ProjetRepository)
-        // tout en restant invisible publiquement. Une ligne antérieure est
-        // remplacée, pas empilée.
-        $structure = isset($validated['structure_porteuse'])
-            ? trim((string) $validated['structure_porteuse'])
-            : '';
-        if ($structure !== '') {
-            Projet::where('id', $validated['projet_id'])->update(['structure_porteuse' => $structure]);
-
-            $verification = Verification::find($validated['projet_id']);
-            if ($verification) {
-                $noteAuto = Verification::retirerLignesAutoParMarqueur(
-                    $verification->note_auto,
+            // Structure porteuse renseignée manuellement (registre OFB
+            // incomplet) : appliquée au projet, et tracée dans note_auto par
+            // la ligne « Structure porteuse confirmée : … » — ce marqueur
+            // protège la valeur contre l'écrasement par le collect
+            // (ProjetRepository) tout en restant invisible publiquement. Une
+            // ligne antérieure est remplacée, pas empilée.
+            $structure = isset($validated['structure_porteuse'])
+                ? trim((string) $validated['structure_porteuse'])
+                : '';
+            $noteAutoCible = $verification?->note_auto;
+            if ($structure !== '') {
+                $base = Verification::retirerLignesAutoParMarqueur(
+                    $verification?->note_auto,
                     Verification::MARQUEUR_STRUCTURE_CONFIRMEE,
                 );
-                $noteAuto = trim(($noteAuto !== null ? $noteAuto."\n" : '').Verification::MARQUEUR_STRUCTURE_CONFIRMEE.' '.$structure);
-                $verification->update(['note_auto' => $noteAuto !== '' ? $noteAuto : null]);
+                $noteAutoCible = trim(($base !== null ? $base."\n" : '').Verification::MARQUEUR_STRUCTURE_CONFIRMEE.' '.$structure);
+                $noteAutoCible = $noteAutoCible !== '' ? $noteAutoCible : null;
             }
-        }
 
-        AuditLog::create([
-            'contribution_id' => null,
-            'action' => 'verification',
-            'avant' => $avant ? json_encode($avant) : null,
-            'apres' => json_encode([
-                'projet_id' => $validated['projet_id'],
-                'nom' => Projet::whereKey($validated['projet_id'])->value('nom'),
-                'etat' => $etat,
-                'statut_constate' => $statutConstate,
-                'annee_debut' => $validated['annee_debut'] ?? null,
-                'annee_fin' => $validated['annee_fin'] ?? null,
-                'structure_porteuse' => $structure !== '' ? $structure : null,
-                'note' => $note,
-                'lien' => $validated['lien'] ?? null,
-            ]),
-            'par_admin' => $user->name,
-        ]);
+            $lien = $validated['lien'] ?? null;
+            $inchangé = $verification !== null
+                && $verification->etat === $etat
+                && $verification->note === $note
+                && $verification->lien === $lien
+                && $verification->verifie_par === $user->name
+                && $verification->note_auto === $noteAutoCible
+                && (! $anneesEnvoyees || (
+                    $projet->annee_debut === ($validated['annee_debut'] ?? null)
+                    && $projet->annee_fin === ($validated['annee_fin'] ?? null)
+                ))
+                && ($structure === '' || $projet->structure_porteuse === $structure);
+            if ($inchangé) {
+                return response()->json(['ok' => true, 'etat' => $etat]);
+            }
 
-        return response()->json(['ok' => true, 'etat' => $etat]);
+            $avant = $verification ? [
+                'projet_id' => $verification->projet_id,
+                'etat' => $verification->etat,
+                'note' => $verification->note,
+                'lien' => $verification->lien,
+                'verifie_par' => $verification->verifie_par,
+            ] : null;
+
+            $verification = Verification::updateOrCreate(
+                ['projet_id' => $projetId],
+                [
+                    'etat' => $etat,
+                    'note' => $note,
+                    'lien' => $lien,
+                    'verifie_le' => now(),
+                    'verifie_par' => $user->name,
+                ],
+            );
+
+            // L'année de début seule suffit (l'année de fin absente est alors
+            // effacée, même pipeline que les suggestions de type date_debut).
+            if ($anneesEnvoyees) {
+                $projet->update([
+                    'annee_debut' => $validated['annee_debut'] ?? null,
+                    'annee_fin' => $validated['annee_fin'] ?? null,
+                ]);
+            }
+
+            if ($structure !== '') {
+                $projet->update(['structure_porteuse' => $structure]);
+                $verification->update(['note_auto' => $noteAutoCible]);
+            }
+
+            AuditLog::create([
+                'contribution_id' => null,
+                'action' => 'verification',
+                'avant' => $avant ? json_encode($avant) : null,
+                'apres' => json_encode([
+                    'projet_id' => $projetId,
+                    'nom' => $projet->nom,
+                    'etat' => $etat,
+                    'statut_constate' => $validated['statut_suggere'] ?? null,
+                    'annee_debut' => $validated['annee_debut'] ?? null,
+                    'annee_fin' => $validated['annee_fin'] ?? null,
+                    'structure_porteuse' => $structure !== '' ? $structure : null,
+                    'note' => $note,
+                    'lien' => $lien,
+                ]),
+                'par_admin' => $user->name,
+            ]);
+
+            return response()->json(['ok' => true, 'etat' => $etat]);
+        });
     }
 }

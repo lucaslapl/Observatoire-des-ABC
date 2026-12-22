@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
@@ -28,6 +28,9 @@ const pageDescription = computed(() =>
 const q = ref(props.listing.q ?? '');
 
 let attente = null;
+// M15 : annuler le minuteur au démontage — sinon le router.get() différé
+// ramènerait l'utilisateur sur la page quittée.
+onBeforeUnmount(() => clearTimeout(attente));
 watch(q, (valeur) => {
     clearTimeout(attente);
     attente = setTimeout(() => {

@@ -2,6 +2,90 @@
 
 > ## Corrections appliquées (session du 2026-12-22)
 >
+> ### Lot 5 — « lot front » : hydratation SSR, robustesse Vue/Leaflet, dates (M6→M18)
+>
+> - **M6** hydratation SSR : `resources/js/app.js` utilise désormais
+>   `createSSRApp` (comme `ssr.js`) au lieu de `createApp` — le HTML rendu par
+>   le serveur est **hydraté** au lieu d'être détruit puis re-rendu. Sans SSR
+>   (local), le conteneur `#app` vide bascule automatiquement sur un montage
+>   client complet (vérifié dans le source Vue 3.5.43 : `hydrate()` fait
+>   `patch(null, vnode, container)` si le conteneur est vide). Vérifié de bout
+>   en bout avec le profil `ssr` : `/faq`, `/actualites`, `/carte`, `/verify`,
+>   `/abc/{slug}` rendus côté serveur (DOM réel dans le HTML, 0
+>   `[object Promise]`), shell client inchangé sur le port 8000 (SSR off).
+> - **M7** branche mobile/desktop : `Projet.vue` initialise `isDesktop` à
+>   `true` **des deux côtés** (SSR et premier rendu client) — plus de mismatch
+>   d'hydratation sur mobile ; la valeur réelle `matchMedia` est appliquée au
+>   montage puis suivie. Vérifié : le HTML SSR de `/abc/{slug}` contient la
+>   branche desktop (`d-none d-lg-block` + `projet-map-card`).
+> - **M9** mini-carte projet : `ProjetMap.vue` reconstruit la carte sur un
+>   `watch` (id + statut + signature des communes géocodées `code:lat,lon`,
+>   `flush: 'post'`) — après un reload Inertia (correction appliquée), à
+>   l'apparition de la première commune géocodée ou à un changement de statut.
+>   Auparavant, sans point géocodé au montage, la carte ne s'initialisait
+>   **jamais**.
+> - **M12** courses async après destruction : drapeau `destroyed` + compteur
+>   `initSeq` (invalide les initialisations en vol) + `AbortController` sur
+>   les requêtes axios (contours 60 s, GeoJSON) dans `ProjetMap.vue` et
+>   `MapExplorer.vue` ; `clearTimeout` du debounce de recherche au démontage ;
+>   gardes après chaque `await` (import Leaflet, loadData, suppression admin).
+> - **M18** dates « jour seul » décalées d'un jour hors fuseaux positifs :
+>   nouvel util `resources/js/utils/dates.js` (`parseDateProp` /
+>   `formatDateProp`) qui ancre les `YYYY-MM-DD` à **midi local** (pattern de
+>   `Pages/Map.vue`) et lit les date-heures `YYYY-MM-DD HH:MM:SS` en heure
+>   locale. Appliqué à `MapExplorer.vue` (dates de sources), `Actualites.vue`,
+>   `Actualite.vue` et `Admin/Actualites.vue`. 6 tests JS dédiés
+>   (`tests/js/dates.test.mjs`, fuseaux Guadeloupe et UTC+14) — l'ancien code
+>   affichait bien « 8 juillet » au lieu de « 9 juillet » en Guadeloupe.
+> - **M13** FAQ : `history.replaceState(history.state, …)` au lieu de `null`
+>   — l'état Inertia (page, scroll) n'est plus effacé, retour arrière réparé.
+> - **M16** « Recentrer » exclut les ultramarins : `fitView()` cadre
+>   désormais **tous** les points filtrés ; la vue Métropole déménage dans un
+>   bouton dédié « Vue Métropole » de la barre latérale.
+> - **M8** faux succès admin Actualités : `saveActualite` /
+>   `destroyActualite` passent par les callbacks Inertia `onSuccess` /
+>   `onError` / `onFinish` (router.post/put ne retournent pas la promesse
+>   HTTP ; une 422 arrive par `onError`). Le succès ne s'affiche et le
+>   formulaire ne se vide que sur succès réel.
+> - **M10** double soumission des verdicts : garde `verdictSaving` + bouton
+>   désactivé dans `Verify.vue` ; côté backend `VerificationController::store`
+>   est enveloppé dans `DB::transaction()` avec `lockForUpdate()` sur le
+>   projet et la vérification, et **détection de no-op** (verdict identique à
+>   l'état courant → aucune écriture, aucun audit dupliqué) ; projet
+>   inexistant → 404 au lieu d'une 500. 2 tests ajoutés.
+> - **M11** formulaires de verdict figés : `Verify.vue` recrée le formulaire
+>   depuis les props courantes à **chaque** ouverture du modal
+>   (`nouveauForm()`), plus de valeurs d'avant reload qui écrasaient une
+>   correction rechargée.
+> - **M14** lien « Refuser » d'un mail hors première page :
+>   `AdminPageController::contributions()` redirige vers la **page contenant
+>   la proposition** visée (`pageDeContribution()`, même tri que la
+>   pagination) ; à défaut, `Contributions.vue` affiche une erreur explicite
+>   (« probablement déjà traitée ») au lieu d'un silence. 1 test ajouté
+>   (25 propositions, cible en page 2).
+> - **M15** debounces non annulés : `clearTimeout` au démontage +
+>   numéro de séquence (seule la réponse de la recherche courante est
+>   appliquée, y compris quand la saisie repasse sous 3 caractères) dans
+>   `SuggestionModal.vue` et `ProposerAbc.vue` ; `clearTimeout` au démontage
+>   dans `Admin/Comptes.vue`, `PatrimoineNaturaListe.vue`,
+>   `PatrimoineZnieffListe.vue` (plus de `router.get()` différé qui ramène
+>   l'utilisateur sur la page quittée).
+> - **M17** assets perdus si un build échoue : `scripts/keep-previous-build.mjs`
+>   gagne un mode `--build` (backup → build client → build SSR → **restore
+>   garanti** même en cas d'échec, code de sortie = premier build en échec) ;
+>   `package.json` `build` devient `node scripts/keep-previous-build.mjs
+>   --build`. Testé en conditions réelles (build complet via Docker) et sur un
+>   banc d'essai synthétique (vite qui vide outDir puis plante → exit 1 ET
+>   anciens assets restaurés).
+>
+> Vérifications lot 5 : **suite PHP complète 618 tests verts** (4508
+> assertions, dont 3 nouveaux tests M10/M14), **`npm run test:js` 112 tests
+> verts** (dont 6 nouveaux M18), build Vite client + SSR OK (via le nouveau
+> mode `--build`), Pint OK, PHPStan niveau 5 (scope CI complet) OK, rendu SSR
+> de bout en bout vérifié (profil `ssr` + serveur PHP intégré : DOM réel,
+> branche desktop de la carte projet, 0 `[object Promise]`), smoke test local
+> 200 sur `/`, `/carte`, `/verify`, `/contributions`, `/actualites`, `/faq`.
+>
 > ### Lot 3 — « exploitation » : seed, cache sources, import legacy, backups (C9, C13, C8, C10, C11 + M47)
 >
 > - **C9** seed admin : `AdminUserSeeder` ne fait plus `updateOrCreate` — si le

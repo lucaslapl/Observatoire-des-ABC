@@ -5,6 +5,7 @@ import { router } from '@inertiajs/vue3';
 import { COLOR, METRO, DEFAULT_PALETTE_KEY, applyPalette, dStatut, fmtCount, trierParRecence, visible, esc } from '../map/constants.js';
 import { buildPopup as buildPopupHtml, buildMultiRow, buildMultiHeader, titreHtml } from '../map/popupBuilders.js';
 import { exportMap as exportMapImage } from '../map/exportImage.js';
+import { formatDateProp } from '../utils/dates.js';
 
 let L = null;
 
@@ -55,6 +56,10 @@ let tileLayer = null;
 let layer = null;
 let all = [];
 let allProjs = new Set();
+// M12 : les continuations asynchrones (import Leaflet, chargement GeoJSON)
+// ne doivent jamais toucher une carte déjà démontée.
+let destroyed = false;
+let loadAbort = null;
 
 function inViewport(f) {
     if (!map) return false;
@@ -428,16 +433,18 @@ function onDocPopupClick() {
 function fitView() {
     const pts = apply();
     if (pts.length === 0) return;
-    const lats = pts.map(p => p[0]);
-    const lons = pts.map(p => p[1]);
-    const spanLon = Math.max(...lons) - Math.min(...lons);
-    const spanLat = Math.max(...lats) - Math.min(...lats);
-    if (spanLon > 20 || spanLat > 15) {
-        map.fitBounds(METRO, { padding: [20, 20] });
-        return;
-    }
+    // Tous les points affichés, y compris ultramarins : l'ancienne
+    // bascule sur METRO dès que l'étendue dépassait 20°/15° excluait les
+    // points ultramarins du recadrage (M16). La vue Métropole a son
+    // propre bouton (vueMetro).
     if (pts.length === 1) map.setView(pts[0], 12);
     else map.fitBounds(pts, { padding: [30, 30] });
+}
+
+/** Vue d'ensemble de la France métropolitaine, sur demande explicite. */
+function vueMetro() {
+    if (!map) return;
+    map.fitBounds(METRO, { padding: [20, 20] });
 }
 
 function onStatutChange() {
@@ -474,6 +481,7 @@ let debounce;
 function onSearchInput() {
     clearTimeout(debounce);
     debounce = setTimeout(() => {
+        if (destroyed || !map) return; // M12 : démonté entre-temps
         const pts = apply();
         updateCounts();
         if (pts.length === 0) return;
@@ -493,6 +501,7 @@ async function onDocClick(e) {
         btn.disabled = true;
         try {
             await axios.delete(`/api/admin/projets/${encodeURIComponent(pid)}`, { data: { motif: motif || null } });
+            if (destroyed || !map) return; // M12 : démonté pendant la suppression
             await loadData();
             map.closePopup();
         } catch (err) {
@@ -517,7 +526,8 @@ async function onDocClick(e) {
     }
 }
 
-const fmtDate = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+// Dates « jour seul » des sources : formatage sans décalage de fuseau (M18).
+const fmtDate = (d) => formatDateProp(d, { day: 'numeric', month: 'short', year: 'numeric' });
 
 function exportMap(format) {
     return exportMapImage(format, {
@@ -544,6 +554,7 @@ onMounted(async () => {
     }
 
     const [{ default: leaf }] = await Promise.all([import('leaflet')]);
+    if (destroyed) return; // M12 : démonté pendant l'import
     L = leaf;
 
     map = L.map(mapRef.value, {
@@ -572,12 +583,18 @@ onMounted(async () => {
 
 async function loadData() {
     loading.value = true;
+    loadAbort?.abort();
+    loadAbort = new AbortController();
     try {
         // Revalidation systématique de l'ETag : la publication étant
         // immédiate (modération a posteriori), la carte doit refléter les
         // créations/suppressions de fiches dès son chargement — le 304 est
         // gratuit quand rien n'a changé.
-        const r = await axios.get('/api/abc.geojson', { headers: { 'Cache-Control': 'no-cache' } });
+        const r = await axios.get('/api/abc.geojson', {
+            headers: { 'Cache-Control': 'no-cache' },
+            signal: loadAbort.signal,
+        });
+        if (destroyed) return; // M12 : démonté pendant le chargement
         all = r.data.features;
         allProjs = new Set(all.map(f => f.properties.projet_id));
         regionOptions.value = [...new Set(all.map(f => f.properties.region).filter(Boolean))].sort();
@@ -585,17 +602,23 @@ async function loadData() {
         apply();
         updateCounts();
     } catch (e) {
+        // Annulation au démontage (M12) : rien à signaler.
+        if (axios.isCancel(e) || e.code === 'ERR_CANCELED') return;
         countLine.value = 'Erreur de chargement';
         console.error(e);
     } finally {
-        loading.value = false;
+        if (!destroyed) loading.value = false;
     }
 }
 
 onBeforeUnmount(() => {
+    destroyed = true;
+    loadAbort?.abort();
+    clearTimeout(debounce);
     document.removeEventListener('click', onDocPopupClick);
     document.removeEventListener('click', onDocClick);
     if (map) map.remove();
+    map = null;
 });
 </script>
 
@@ -694,6 +717,10 @@ onBeforeUnmount(() => {
                 <button class="map-sidebar-btn" title="Ajuster la vue aux points affichés" @click="fitView">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
                     <span class="tip">Recentrer</span>
+                </button>
+                <button class="map-sidebar-btn" title="Vue d'ensemble de la France métropolitaine" @click="vueMetro">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+                    <span class="tip">Vue Métropole</span>
                 </button>
                 <div class="map-sidebar-btn" role="button" tabindex="0" title="Exporter la carte" @click.stop="toggleExport">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>

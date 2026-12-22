@@ -14,6 +14,8 @@ use App\Services\MarkdownService;
 use App\Services\StatsService;
 use App\Support\ContributionDiff;
 use App\Support\LocalTime;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,7 +66,7 @@ class AdminPageController extends Controller
         ]);
     }
 
-    public function contributions(Request $request): Response
+    public function contributions(Request $request): Response|RedirectResponse
     {
         $statut = (string) $request->query('statut', 'validee');
         if (! in_array($statut, ['en_attente', 'validee', 'historique', 'toutes'], true)) {
@@ -98,6 +100,19 @@ class AdminPageController extends Controller
             // Restes de l'ancienne file (refusee/annulee) et retraits :
             // contributions sans effet sur les fiches publiées.
             $query->whereIn('contributions.statut', ['refusee', 'annulee', 'retiree']);
+        }
+
+        // Arrivée depuis le bouton « Refuser » d'un mail (file « En
+        // attente ») : si la proposition visée se trouve sur une autre page
+        // que celle demandée, rediriger vers la page qui la contient — sinon
+        // le formulaire de refus ne s'ouvrirait jamais, la recherche côté
+        // client étant limitée aux cartes de la page courante (M14).
+        $mailCid = (int) $request->query('cid', 0) ?: null;
+        if ($mailCid && (string) $request->query('mail', '') === 'refuser' && $statut === 'en_attente') {
+            $page = $this->pageDeContribution($query, $mailCid);
+            if ($page !== null && $page !== max(1, (int) $request->query('page', 1))) {
+                return redirect()->route('admin.contributions', array_merge($request->query(), ['page' => $page]));
+            }
         }
 
         $contributions = $query->paginate(self::PER_PAGE)->withQueryString()
@@ -141,6 +156,19 @@ class AdminPageController extends Controller
                 'historique' => (int) $counts->historique,
             ],
         ]);
+    }
+
+    /**
+     * Page (1-indexée) contenant la contribution $cid dans la liste triée
+     * $query, ou null si elle n'y figure pas. Sert à rediriger le bouton
+     * « Refuser » d'un mail vers la page de la proposition visée (M14).
+     */
+    private function pageDeContribution(Builder $query, int $cid): ?int
+    {
+        $ids = (clone $query)->pluck('contributions.id')->map(fn ($id) => (int) $id)->all();
+        $pos = array_search($cid, $ids, true);
+
+        return $pos === false ? null : intdiv($pos, self::PER_PAGE) + 1;
     }
 
     public function journaux(): Response

@@ -5,6 +5,7 @@ import axios from 'axios';
 import AdminLayout from '../../Components/Admin/AdminLayout.vue';
 import Seo from '../../Components/Seo.vue';
 import Pagination from '../../Components/Admin/Pagination.vue';
+import { formatDateProp } from '../../utils/dates.js';
 
 defineProps({
     isAdmin: { type: Boolean, default: false },
@@ -97,9 +98,9 @@ watch(
     },
 );
 
-const formatDateFr = (d) => (d ? new Date(d).toLocaleDateString('fr-FR') : '');
-
-const errMsg = (e) => (e && e.response && e.response.data && (e.response.data.error || e.response.data.message)) || (e && e.message) || 'Erreur';
+// date_publication est un jour seul (« YYYY-MM-DD ») : pas de décalage de
+// fuseau (M18). Format numérique identique à l'ancien affichage.
+const formatDateFr = (d) => formatDateProp(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 function openActualite(a) {
     actualiteForm.id = a ? a.id : null;
@@ -111,7 +112,7 @@ function openActualite(a) {
     previewHtml.value = '';
 }
 
-async function saveActualite() {
+function saveActualite() {
     if (!actualiteForm.titre.trim()) {
         actualiteMsg.value = 'Le titre est requis.';
         actualiteOk.value = false;
@@ -130,37 +131,47 @@ async function saveActualite() {
         statut: actualiteForm.statut,
         date_publication: actualiteForm.date_publication || null,
     };
-    try {
-        if (actualiteForm.id) {
-            await router.put(`/actualites/${actualiteForm.id}`, payload);
-        } else {
-            await router.post('/actualites', payload);
-        }
-        actualiteMsg.value = 'Actualité enregistrée.';
-        actualiteOk.value = true;
-        openActualite(null);
-    } catch (e) {
-        actualiteMsg.value = 'Erreur : ' + errMsg(e);
-        actualiteOk.value = false;
-    } finally {
-        busy.value = false;
+    // router.post/put ne retournent PAS la promesse HTTP : une validation
+    // 422 arrive par onError, jamais par un catch. Le succès ne s'affiche
+    // et le formulaire ne se réinitialise que dans onSuccess (M8).
+    const options = {
+        onSuccess: () => {
+            actualiteMsg.value = 'Actualité enregistrée.';
+            actualiteOk.value = true;
+            openActualite(null);
+        },
+        onError: (errors) => {
+            actualiteMsg.value = 'Erreur : ' + (Object.values(errors)[0] || 'validation refusée par le serveur.');
+            actualiteOk.value = false;
+        },
+        onFinish: () => {
+            busy.value = false;
+        },
+    };
+    if (actualiteForm.id) {
+        router.put(`/actualites/${actualiteForm.id}`, payload, options);
+    } else {
+        router.post('/actualites', payload, options);
     }
 }
 
-async function destroyActualite(a) {
+function destroyActualite(a) {
     if (!window.confirm(`Supprimer l'actualité « ${a.titre} » ?`)) return;
     busy.value = true;
     actualiteMsg.value = '';
-    try {
-        await router.delete(`/actualites/${a.id}`);
-        actualiteMsg.value = 'Actualité supprimée.';
-        actualiteOk.value = true;
-    } catch (e) {
-        actualiteMsg.value = 'Erreur : ' + errMsg(e);
-        actualiteOk.value = false;
-    } finally {
-        busy.value = false;
-    }
+    router.delete(`/actualites/${a.id}`, {
+        onSuccess: () => {
+            actualiteMsg.value = 'Actualité supprimée.';
+            actualiteOk.value = true;
+        },
+        onError: (errors) => {
+            actualiteMsg.value = 'Erreur : ' + (Object.values(errors)[0] || 'suppression refusée par le serveur.');
+            actualiteOk.value = false;
+        },
+        onFinish: () => {
+            busy.value = false;
+        },
+    });
 }
 </script>
 

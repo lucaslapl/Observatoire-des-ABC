@@ -158,7 +158,9 @@ onBeforeUnmount(() => observateur?.disconnect());
 function scrollTo(id) {
     activeId.value = id;
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    history.replaceState(null, '', `#${id}`);
+    // Conserver history.state (page Inertia, scroll) : replaceState(null,…)
+    // l'effacerait et casserait le retour arrière (M13).
+    history.replaceState(history.state, '', `#${id}`);
 }
 
 // Les réponses étant en v-html, on délègue les liens internes à Inertia.

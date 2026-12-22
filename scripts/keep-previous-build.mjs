@@ -13,15 +13,24 @@
  * Usage (encapsulé par `npm run build`) :
  *   node scripts/keep-previous-build.mjs --backup    # avant vite build
  *   node scripts/keep-previous-build.mjs --restore   # après vite build
+ *   node scripts/keep-previous-build.mjs --build     # chaîne complète
+ *                                                     # backup → builds → restore
  *
  * --restore recopie dans les répertoires d'assets tout fichier de la
  * sauvegarde absent du nouveau build (les vieux fichiers sont inoffensifs :
  * les noms sont hashés sur le contenu). --backup écrase la sauvegarde avec
  * l'état pré-build, en élaguant les fichiers de plus de 90 jours.
+ *
+ * --build (M17) exécute la chaîne complète et garantit le --restore même
+ * si un build échoue : dans l'ancienne chaîne `&&` du package.json, un
+ * échec de `vite build` après vidage des répertoires laissait les assets
+ * précédents perdus (pages sans CSS). Le code de sortie est celui du
+ * premier build en échec.
  */
 import { cpSync, existsSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const PAIRS = [
     { assets: 'public/build/assets', backup: 'storage/framework/build-backup/client' },
@@ -43,7 +52,7 @@ function walk(dir) {
 
 const mode = process.argv[2];
 
-if (mode === '--backup') {
+function backupAssets() {
     for (const { assets, backup } of PAIRS) {
         if (!existsSync(assets)) continue;
         rmSync(backup, { recursive: true, force: true });
@@ -53,10 +62,9 @@ if (mode === '--backup') {
             if (statSync(file).mtimeMs < cutoff) unlinkSync(file);
         }
     }
-    process.exit(0);
 }
 
-if (mode === '--restore') {
+function restoreAssets() {
     for (const { assets, backup } of PAIRS) {
         for (const file of walk(backup)) {
             const target = join(assets, file.slice(backup.length + 1));
@@ -66,8 +74,34 @@ if (mode === '--restore') {
             }
         }
     }
+}
+
+if (mode === '--backup') {
+    backupAssets();
     process.exit(0);
 }
 
-console.error('usage: node scripts/keep-previous-build.mjs --backup|--restore');
+if (mode === '--restore') {
+    restoreAssets();
+    process.exit(0);
+}
+
+if (mode === '--build') {
+    backupAssets();
+    let code = 0;
+    for (const args of [['build'], ['build', '--ssr']]) {
+        const r = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', ...args], { stdio: 'inherit' });
+        if (r.error) {
+            console.error(r.error.message);
+            if (code === 0) code = 1;
+        } else if (r.status !== 0 && code === 0) {
+            code = r.status ?? 1;
+        }
+    }
+    // Restore TOUJOURS exécuté, même après un build en échec (M17).
+    restoreAssets();
+    process.exit(code);
+}
+
+console.error('usage: node scripts/keep-previous-build.mjs --backup|--restore|--build');
 process.exit(1);

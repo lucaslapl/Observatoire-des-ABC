@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
 import Layout from '../Components/Layout.vue';
 import Seo from '../Components/Seo.vue';
@@ -30,27 +30,38 @@ const recherche = ref('');
 const resultats = ref([]);
 const rechercheEnCours = ref(false);
 let minuteur = null;
+// M15 : numéro de séquence (seule la réponse de la recherche courante est
+// appliquée) + annulation du minuteur au démontage de la page.
+let rechercheSeq = 0;
+
+onBeforeUnmount(() => {
+    clearTimeout(minuteur);
+    rechercheSeq++;
+});
 
 const chercher = () => {
     const q = recherche.value.trim();
     if (q.length < 3) {
+        rechercheSeq++; // invalide toute réponse encore en vol
         resultats.value = [];
         return;
     }
     clearTimeout(minuteur);
     minuteur = setTimeout(async () => {
+        const seq = ++rechercheSeq;
         rechercheEnCours.value = true;
         try {
             const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(q)}&limit=8&boost=population`;
             const res = await fetch(url);
             const json = await res.json();
+            if (seq !== rechercheSeq) return;
             resultats.value = Array.isArray(json)
                 ? json.filter((c) => !form.communes.some((x) => x.code === c.code))
                 : [];
         } catch {
-            resultats.value = [];
+            if (seq === rechercheSeq) resultats.value = [];
         } finally {
-            rechercheEnCours.value = false;
+            if (seq === rechercheSeq) rechercheEnCours.value = false;
         }
     }, 300);
 };

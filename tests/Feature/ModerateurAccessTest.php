@@ -587,4 +587,48 @@ class ModerateurAccessTest extends TestCase
 
         $this->assertDatabaseCount('verifications', 0);
     }
+
+    public function test_verdict_identique_rejoue_ne_duplique_pas_l_audit(): void
+    {
+        // M10 : un double-clic / double envoi du MÊME verdict ne réécrit
+        // rien et ne crée pas de seconde entrée d'audit. Un verdict
+        // différent, lui, est bien journalisé.
+        $body = [
+            'projet_id' => $this->projetId,
+            'etat' => 'confirme_termine',
+            'note' => 'Terrain terminé en 2023',
+        ];
+
+        $this->actingAs($this->moderateur)->postJson('/api/verifications', $body)
+            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertSame(1, AuditLog::where('action', 'verification')->count());
+
+        // Rejeu identique : toujours une seule entrée d'audit.
+        $this->actingAs($this->moderateur)->postJson('/api/verifications', $body)
+            ->assertOk()->assertJson(['ok' => true]);
+        $this->assertSame(1, AuditLog::where('action', 'verification')->count());
+
+        // Verdict réellement différent : nouvelle entrée d'audit.
+        $this->actingAs($this->moderateur)->postJson('/api/verifications', [
+            'projet_id' => $this->projetId,
+            'etat' => 'confirme_termine',
+            'note' => 'Note corrigée',
+        ])->assertOk();
+        $this->assertSame(2, AuditLog::where('action', 'verification')->count());
+        $this->assertDatabaseHas('verifications', [
+            'projet_id' => $this->projetId,
+            'note' => 'Note corrigée',
+        ]);
+    }
+
+    public function test_verdict_sur_projet_inexistant_retourne_404(): void
+    {
+        $this->actingAs($this->moderateur)->postJson('/api/verifications', [
+            'projet_id' => 'abc-inexistant',
+            'etat' => 'confirme_termine',
+        ])->assertStatus(404);
+
+        $this->assertDatabaseCount('verifications', 0);
+        $this->assertSame(0, AuditLog::where('action', 'verification')->count());
+    }
 }

@@ -68,7 +68,13 @@ const sEtat = ref('a_verifier');
 const sQ = ref('');
 
 const forms = reactive({});
-const form = (p) => forms[p.id] || (forms[p.id] = { etat: p.etat, statut: '', note: p.note || '', lien: p.lien || '', annee_debut: p.annee_debut || '', annee_fin: p.annee_fin || '', structure_porteuse: p.structure_porteuse || '' });
+// Fabrique de formulaire de verdict. Le formulaire est recréé à CHAQUE
+// ouverture du modal (ouvrirVerdict) depuis les props courantes : l'ancien
+// cache forms[p.id], jamais resynchronisé après un router.reload(),
+// réaffichait des valeurs d'avant reload et pouvait écraser une correction
+// rechargée (M11).
+const nouveauForm = (p) => ({ etat: p.etat, statut: '', note: p.note || '', lien: p.lien || '', annee_debut: p.annee_debut || '', annee_fin: p.annee_fin || '', structure_porteuse: p.structure_porteuse || '' });
+const form = (p) => forms[p.id] || (forms[p.id] = nouveauForm(p));
 
 // Modal de suggestion (composant SuggestionModal) : un seul projet à la
 // fois, l'utilisateur se concentre sur la correction qu'il veut apporter.
@@ -120,7 +126,13 @@ onMounted(async () => {
 
 // Modal de verdict (admin / modérateur), même principe.
 const verdictOuvert = ref(null);
-const ouvrirVerdict = (p) => { verdictOuvert.value = p; };
+// Garde anti double-soumission du verdict (M10) : un double-clic envoyait
+// deux POST /api/verifications et dupliquait l'audit.
+const verdictSaving = ref(false);
+const ouvrirVerdict = (p) => {
+    forms[p.id] = nouveauForm(p);
+    verdictOuvert.value = p;
+};
 const fermerVerdict = () => { verdictOuvert.value = null; };
 const formActif = computed(() => verdictOuvert.value ? form(verdictOuvert.value) : null);
 
@@ -335,6 +347,8 @@ const badges = (p) => {
 const formatDate = (d) => d ? new Date(d).toLocaleDateString('fr-FR') : '';
 
 const save = async (p, f) => {
+    if (verdictSaving.value) return;
+    verdictSaving.value = true;
     fache.type = '';
     fache.message = '';
     fache.login = false;
@@ -376,6 +390,8 @@ const save = async (p, f) => {
         } else {
             fache.message = messageErreurApi(err);
         }
+    } finally {
+        verdictSaving.value = false;
     }
 };
 
@@ -814,8 +830,8 @@ const save = async (p, f) => {
 
                     <div class="d-flex justify-content-end gap-2">
                         <button type="button" class="btn btn-sm btn-outline-secondary" @click="fermerVerdict">Fermer</button>
-                        <button type="button" class="btn btn-sm btn-success" @click="save(verdictOuvert, formActif)">
-                            Enregistrer le verdict
+                        <button type="button" class="btn btn-sm btn-success" :disabled="verdictSaving" @click="save(verdictOuvert, formActif)">
+                            {{ verdictSaving ? 'Enregistrement…' : 'Enregistrer le verdict' }}
                         </button>
                     </div>
                 </div>

@@ -127,11 +127,20 @@ const ouvrirRefus = (c) => {
 };
 
 // Arrivée depuis le bouton « Refuser » d'un mail de notification : le
-// formulaire de refus de la proposition visée s'ouvre directement.
+// formulaire de refus de la proposition visée s'ouvre directement. Le
+// contrôleur redirige vers la page qui contient la proposition (M14) ;
+// si elle reste introuvable ici, afficher une erreur explicite au lieu
+// d'un silence (proposition déjà traitée, autre onglet…).
+const mailErreur = ref('');
 watch(() => [props.mail, props.mailCid], () => {
     if (props.mail !== 'refuser' || !props.mailCid) return;
     const c = cards.value.find((x) => x.id === props.mailCid && x.statut === 'en_attente');
-    if (c) ouvrirRefus(c);
+    if (c) {
+        mailErreur.value = '';
+        ouvrirRefus(c);
+    } else {
+        mailErreur.value = `Proposition n° ${props.mailCid} introuvable dans la file « En attente » : elle a probablement déjà été traitée.`;
+    }
 }, { immediate: true });
 
 const envoyerRefus = async (c) => {
@@ -305,6 +314,7 @@ const envoyerEdition = async () => {
         </ul>
 
         <div v-if="actionMsg" class="small mb-2" :class="actionOk ? 'text-success' : 'text-danger'">{{ actionMsg }}</div>
+        <div v-if="mailErreur" class="alert alert-warning py-2 small mb-2">{{ mailErreur }}</div>
 
         <div v-if="cards.length === 0" class="text-center text-muted py-5">Aucune contribution dans cette catégorie.</div>
         <div v-for="c in cards" :key="c.id" class="card shadow-sm mb-2">

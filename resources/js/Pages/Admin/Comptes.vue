@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AdminLayout from '../../Components/Admin/AdminLayout.vue';
@@ -20,6 +20,10 @@ const comptesBusy = ref(false);
 
 const recherche = ref(props.q);
 let rechercheTimer = null;
+
+// M15 : un minuteur encore actif au démontage exécuterait un router.get()
+// et ramènerait l'utilisateur sur la page quittée.
+onBeforeUnmount(() => clearTimeout(rechercheTimer));
 
 // Recherche serveur (nom / email) : requête partielle, l'URL suit la
 // recherche (partageable, marque-page fiable).

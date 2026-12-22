@@ -449,6 +449,49 @@ class ContributionAnonymeTest extends TestCase
                 ->where('mailCid', $contribution->id));
     }
 
+    public function test_mail_refuser_redirige_vers_la_page_de_la_proposition(): void
+    {
+        // M14 : plus de 20 propositions en attente — le bouton « Refuser »
+        // du mail doit atterrir sur la page qui contient la proposition
+        // visée, pas silencieusement sur la page 1 sans ouvrir le formulaire.
+        $creees = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $c = Contribution::create([
+                'projet_id' => $this->projetId,
+                'type' => 'statut',
+                'payload_json' => ['statut_suggere' => 'termine'],
+                'statut' => 'en_attente',
+            ]);
+            // Horodatages distincts croissants : la file « En attente » est
+            // triée par ancienneté, la plus vieille d'abord.
+            $c->created_at = now()->subMinutes(100 - $i);
+            $c->save();
+            $creees[] = $c;
+        }
+
+        // 25e créée = la plus récente → position 25 → page 2 (20 par page).
+        $cible = $creees[24];
+        $this->actingAs($this->admin)
+            ->get('/admin/contributions?statut=en_attente&mail=refuser&cid='.$cible->id)
+            ->assertRedirect('/admin/contributions?statut=en_attente&mail=refuser&cid='.$cible->id.'&page=2');
+
+        // Proposition de la page 1 : pas de redirection, la page se rend.
+        $this->actingAs($this->admin)
+            ->get('/admin/contributions?statut=en_attente&mail=refuser&cid='.$creees[0]->id)
+            ->assertOk();
+
+        // Proposition déjà traitée (hors file « En attente ») ou inexistante :
+        // pas de redirection ; le panneau affiche une erreur explicite côté
+        // client au lieu d'un silence.
+        $creees[0]->update(['statut' => 'validee']);
+        $this->actingAs($this->admin)
+            ->get('/admin/contributions?statut=en_attente&mail=refuser&cid='.$creees[0]->id)
+            ->assertOk();
+        $this->actingAs($this->admin)
+            ->get('/admin/contributions?statut=en_attente&mail=refuser&cid=999999')
+            ->assertOk();
+    }
+
     public function test_url_signee_invalide_pour_un_compte_non_habilite(): void
     {
         $contribution = $this->propositionEnAttente();

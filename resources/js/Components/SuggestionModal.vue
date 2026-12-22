@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { messageErreurApi } from '../utils/apiError.js';
@@ -141,27 +141,39 @@ const communeRecherche = ref('');
 const communeResultats = ref([]);
 const communeEnCours = ref(false);
 let communeMinuteur = null;
+// M15 : numéro de séquence — seule la réponse de la recherche la plus
+// récente est appliquée (une réponse « Paris » tardive n'écrase plus les
+// résultats « Lyon »), et le minuteur est annulé au démontage de la modale.
+let communeSeq = 0;
+
+onBeforeUnmount(() => {
+    clearTimeout(communeMinuteur);
+    communeSeq++;
+});
 
 const chercherCommune = () => {
     const q = communeRecherche.value.trim();
     if (q.length < 3) {
+        communeSeq++; // invalide toute réponse encore en vol
         communeResultats.value = [];
         return;
     }
     clearTimeout(communeMinuteur);
     communeMinuteur = setTimeout(async () => {
+        const seq = ++communeSeq;
         communeEnCours.value = true;
         try {
             const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(q)}&limit=8&boost=population`;
             const res = await fetch(url);
             const json = await res.json();
+            if (seq !== communeSeq) return;
             communeResultats.value = Array.isArray(json)
                 ? json.filter((c) => !s.communes.some((x) => x.code === c.code))
                 : [];
         } catch {
-            communeResultats.value = [];
+            if (seq === communeSeq) communeResultats.value = [];
         } finally {
-            communeEnCours.value = false;
+            if (seq === communeSeq) communeEnCours.value = false;
         }
     }, 300);
 };

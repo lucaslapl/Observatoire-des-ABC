@@ -3,7 +3,7 @@ import '../css/app.css';
 
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
-import { createApp, h } from 'vue';
+import { createSSRApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import { isSensitivePath } from './utils/consent';
 
@@ -50,7 +50,13 @@ createInertiaApp({
         );
     },
     setup({ el, App, props, plugin }) {
-        return createApp({ render: () => h(App, props) })
+        // M6 : createSSRApp hydrate le HTML rendu par le serveur SSR au lieu
+        // de le détruire puis re-rendre (createApp). Sans SSR (local,
+        // INERTIA_SSR_ENABLED=false), le conteneur #app est vide et Vue
+        // 3.5 bascule automatiquement sur un montage client complet
+        // (avertissement en dev uniquement) — le comportement local est
+        // donc inchangé. Cf. ssr.js qui utilise déjà createSSRApp.
+        return createSSRApp({ render: () => h(App, props) })
             .use(plugin)
             .use(ZiggyVue)
             .mount(el);

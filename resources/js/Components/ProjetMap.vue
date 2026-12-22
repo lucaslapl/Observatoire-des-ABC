@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { COLOR, DEFAULT_PALETTE_KEY, applyPalette, esc } from '../map/constants.js';
 
@@ -22,6 +22,23 @@ let map = null;
 let L = null;
 let markers = [];
 let contourLayers = [];
+// M12 : les continuations asynchrones (import Leaflet, requête de contours
+// jusqu'à 60 s) ne doivent jamais toucher une carte déjà démontée ou
+// remplacée. initSeq invalide les initialisations encore en vol.
+let destroyed = false;
+let initSeq = 0;
+let contoursAbort = null;
+
+/** Détruit la carte et annule la requête de contours en vol (M12). */
+function destroyMap() {
+    initSeq++;
+    contoursAbort?.abort();
+    contoursAbort = null;
+    if (map) map.remove();
+    map = null;
+    markers = [];
+    contourLayers = [];
+}
 
 function addMarkers() {
     const st = props.projet.statut;
@@ -62,16 +79,22 @@ async function addContours() {
     const st = props.projet.statut;
     const bounds = L.latLngBounds([]);
     let contours = {};
+    contoursAbort = new AbortController();
     try {
         // Timeout haut : au premier chargement d'un gros périmètre avec cache
         // froid, le serveur fetch les contours manquants (pool de 12) et peut
         // dépasser 15 s. La carte est déjà cadrée sur les pastilles entre-temps.
-        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, { timeout: 60000 });
+        const r = await axios.get(`/api/projets/${encodeURIComponent(props.projet.id)}/contours`, {
+            timeout: 60000,
+            signal: contoursAbort.signal,
+        });
         contours = r.data?.contours ?? {};
     } catch (e) {
-        // Indisponible : les pastilles seules restent affichées.
+        // Indisponible ou annulé (démontage / reconstruction, M12) : les
+        // pastilles seules restent affichées.
         return bounds;
     }
+    if (destroyed || !map) return bounds;
     for (const c of geoPoints.value) {
         const geometry = contours[c.code] ?? null;
         if (!geometry) continue;
@@ -92,8 +115,10 @@ async function addContours() {
     return bounds;
 }
 
-onMounted(async () => {
-    if (geoPoints.value.length === 0) return;
+/** Initialise (ou réinitialise) la mini-carte sur le périmètre courant. */
+async function initMap() {
+    const seq = ++initSeq;
+    if (destroyed || geoPoints.value.length === 0) return;
 
     let cvdStored = null;
     try {
@@ -107,6 +132,7 @@ onMounted(async () => {
     }
 
     const [{ default: leaf }] = await Promise.all([import('leaflet')]);
+    if (destroyed || seq !== initSeq) return; // démonté ou remplacée pendant l'import (M12)
     L = leaf;
 
     map = L.map(mapRef.value, { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([46.5, 2.5], 6);
@@ -127,19 +153,42 @@ onMounted(async () => {
     // Les contours arrivent en lazy : on recadre alors sur l'union
     // pastilles + contours pour englober tout le périmètre.
     const contourBounds = await addContours();
+    if (destroyed || !map || seq !== initSeq) return; // M12
     if (contourBounds.isValid()) {
         const bounds = L.latLngBounds(pts);
         bounds.extend(contourBounds);
         map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
     }
+}
+
+onMounted(() => {
+    initMap();
 });
 
 onBeforeUnmount(() => {
-    if (map) map.remove();
-    map = null;
-    markers = [];
-    contourLayers = [];
+    destroyed = true;
+    destroyMap();
 });
+
+// M9 : reconstruire la mini-carte quand le projet rechargé change — reload
+// Inertia après une correction appliquée, première commune géocodée, statut
+// modifié. Auparavant la carte n'était construite qu'au montage : sans point
+// géocodé au départ (sortie précoce), elle ne s'initialisait JAMAIS, même
+// après l'ajout de la première commune. Signature surveillée : id + statut +
+// communes géocodées (code:lat,lon).
+watch(
+    () => [
+        props.projet.id,
+        props.projet.statut,
+        geoPoints.value.map((c) => `${c.code}:${c.lat},${c.lon}`).join('|'),
+    ],
+    () => {
+        if (destroyed) return;
+        destroyMap();
+        initMap();
+    },
+    { flush: 'post' }, // après mise à jour du DOM : le div de carte existe
+);
 </script>
 
 <template>
