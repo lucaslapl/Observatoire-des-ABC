@@ -66,6 +66,10 @@ class CacheApiResponse
 
         $response->setEtag($etag);
         $response->headers->set('Cache-Control', 'public, max-age='.$ttl);
+        // M25 : la représentation dépend de l'en-tête Accept (négociation
+        // geo+json) — les caches partagés (navigateur, proxy) doivent en
+        // tenir compte, et la clé applicative l'intègre déjà (ApiCache::key).
+        $response->headers->set('Vary', 'Accept');
 
         if (trim((string) $request->headers->get('If-None-Match')) === $etag) {
             // 304 sans corps : jamais stocké (le cache ne contient que la
@@ -73,6 +77,7 @@ class CacheApiResponse
             return response('', 304, [
                 'ETag' => $etag,
                 'Cache-Control' => 'public, max-age='.$ttl,
+                'Vary' => 'Accept',
             ]);
         }
 

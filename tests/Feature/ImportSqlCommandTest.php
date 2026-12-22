@@ -115,4 +115,38 @@ class ImportSqlCommandTest extends TestCase
         $this->artisan('abc:import-sql', ['file' => $this->sql, '--force' => true])->assertExitCode(0);
         $this->assertSame(250, DB::table('inpn_imports')->count());
     }
+
+    public function test_m30_ordre_rollback_refuse_avant_execution(): void
+    {
+        // M30 : un ROLLBACK brut exécuté DANS la transaction Laravel la
+        // terminerait prématurément — les relevés suivants seraient
+        // autocommittés et la commande mentirait sur le rollback. Désormais
+        // l'ordre est refusé AVANT exécution, et rien n'est écrit.
+        file_put_contents($this->sql, <<<'SQL'
+            BEGIN;
+            INSERT INTO "inpn_imports" ("source", "version_source", "nb_entites", "importe_le") VALUES
+            ('znieff', 'test', 1, '2026-10-28 10:00:00');
+            ROLLBACK;
+            INSERT INTO "inpn_imports" ("source", "version_source", "nb_entites", "importe_le") VALUES
+            ('natura', 'test 2', 2, '2026-10-28 10:00:00');
+            COMMIT;
+            SQL);
+
+        $this->artisan('abc:import-sql', ['file' => $this->sql, '--force' => true])
+            ->expectsOutputToContain('non supporté')
+            ->assertExitCode(1);
+
+        $this->assertSame(0, InpnImport::query()->count());
+    }
+
+    public function test_m30_commit_work_refuse_aussi(): void
+    {
+        file_put_contents($this->sql, "BEGIN;\nCOMMIT WORK;\n");
+
+        $this->artisan('abc:import-sql', ['file' => $this->sql, '--force' => true])
+            ->expectsOutputToContain('non supporté')
+            ->assertExitCode(1);
+
+        $this->assertSame(0, InpnImport::query()->count());
+    }
 }

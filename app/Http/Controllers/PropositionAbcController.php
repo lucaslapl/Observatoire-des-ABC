@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\PublicationContributionRefusee;
 use App\Models\Contribution;
 use App\Models\Projet;
 use App\Services\AnomalyService;
@@ -10,6 +11,7 @@ use App\Services\GeocodeService;
 use App\Services\ProjectIdService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -96,14 +98,28 @@ class PropositionAbcController extends Controller
         // Cohérence géographique des communes proposées (même seuil que la
         // détection d'anomalie du collect) : une commune très éloignée des
         // autres est presque toujours un homonyme mal choisi (même nom,
-        // autre département). Les communes non géocodables ne sont pas
-        // jugées : le prochain collect les géocodera.
+        // autre département). M24 : un code inconnu du référentiel (vraie
+        // 404) fait refuser la proposition ; une indisponibilité amont
+        // (429/5xx/réseau) avorte sans écriture — dans les deux cas rien
+        // n'a encore été écrit à ce stade.
         $points = [];
         $noms = [];
         foreach ($validated['communes'] as $commune) {
             $detail = $geocode->communeDetail((string) $commune['code']);
-            if ($detail === null || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)) {
-                continue;
+            if ($detail['statut'] === 'inconnu') {
+                throw ValidationException::withMessages([
+                    'communes' => ["Le code INSEE {$commune['code']} est inconnu du référentiel géographique "
+                        .'français : vérifiez le code de la commune (ex. 34087 pour Montpellier).'],
+                ]);
+            }
+            if ($detail['statut'] === 'indisponible') {
+                throw ValidationException::withMessages([
+                    'communes' => ['Le service de géocodage est momentanément indisponible : '
+                        .'rien n\'a été enregistré, réessayez dans quelques instants.'],
+                ]);
+            }
+            if ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0) {
+                continue; // territoire sans centre (outre-mer) : non jugée ici
             }
             $points[] = ['lat' => (float) $detail['lat'], 'lon' => (float) $detail['lon']];
             $noms[] = ($detail['nom'] ?? $commune['nom'] ?? $commune['code'])." ({$commune['code']})";
@@ -136,32 +152,49 @@ class PropositionAbcController extends Controller
             }
         }
 
-        $contribution = Contribution::create([
-            // Nullable : le projet n'existe pas encore, il est créé (et
-            // rattaché) juste en dessous, dès la soumission.
-            'projet_id' => null,
-            'user_id' => $request->user()->id,
-            'type' => 'nouveau_projet',
-            'payload_json' => $payload,
-            'commentaire' => $validated['commentaire'] ?? null,
-            'licence_acceptee' => true,
-            'ip' => $request->ip(),
-            'user_agent' => mb_substr($request->userAgent() ?? '', 0, 200),
-        ]);
+        // M19 : création de la contribution ET application dans UNE
+        // transaction — un échec (refus métier ou exception) annule tout,
+        // y compris la ligne de contribution (avant : elle restait
+        // « en_attente » orpheline, ou des écritures partielles persistaient
+        // en cas d'exception). Les appels HTTP de géocodage sont déjà faits
+        // en amont (contrôle de cohérence + préchargement du service).
+        try {
+            DB::transaction(function () use ($request, $payload, $validated, $service): void {
+                $contribution = Contribution::create([
+                    // Nullable : le projet n'existe pas encore, il est créé (et
+                    // rattaché) juste en dessous, dès la soumission.
+                    'projet_id' => null,
+                    'user_id' => $request->user()->id,
+                    'type' => 'nouveau_projet',
+                    'payload_json' => $payload,
+                    'commentaire' => $validated['commentaire'] ?? null,
+                    'licence_acceptee' => true,
+                    'ip' => $request->ip(),
+                    'user_agent' => mb_substr($request->userAgent() ?? '', 0, 200),
+                ]);
 
-        // Publication directe (modération a posteriori) : le projet, ses
-        // communes (géocodées) et son verdict initial sont créés
-        // immédiatement — la fiche apparaît sur la carte. Un échec (ex. un
-        // projet identique créé entre-temps) n'écrit rien : la proposition
-        // n'est pas conservée, l'auteur peut corriger et renvoyer.
-        $result = $service->applyContribution($contribution->id, $request->user()->name);
-        if (! ($result['ok'] ?? false)) {
-            $contribution->delete();
+                // Publication directe (modération a posteriori) : le projet,
+                // ses communes (géocodées) et son verdict initial sont créés
+                // immédiatement — la fiche apparaît sur la carte.
+                $result = $service->applyContribution($contribution->id, $request->user()->name);
+                if (! ($result['ok'] ?? false)) {
+                    throw new PublicationContributionRefusee(
+                        $result['error'] ?? "une erreur inattendue s'est produite."
+                    );
+                }
+            });
+        } catch (PublicationContributionRefusee $e) {
+            return redirect()->route('proposer-abc')->with(
+                'error',
+                'Votre proposition n\'a pas pu être publiée : '.$e->getMessage()
+            );
+        } catch (\Throwable $e) {
+            report($e);
 
             return redirect()->route('proposer-abc')->with(
                 'error',
-                'Votre proposition n\'a pas pu être publiée : '.($result['error']
-                    ?? "une erreur inattendue s'est produite.")
+                'Votre proposition n\'a pas pu être publiée : une erreur inattendue s\'est produite. '
+                .'Rien n\'a été enregistré, réessayez dans quelques instants.'
             );
         }
 

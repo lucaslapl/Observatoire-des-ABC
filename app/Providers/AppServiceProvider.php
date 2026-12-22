@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Commune;
 use App\Models\Contribution;
 use App\Models\Projet;
+use App\Models\User;
 use App\Models\Verification;
 use App\Observers\ApiCacheObserver;
 use App\Policies\ActualitePolicy;
@@ -92,7 +93,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Le cache applicatif de l'API v1 suit toute écriture sur les
         // données publiées (les traitements massifs invalident eux-mêmes).
-        foreach ([Projet::class, Commune::class, Verification::class, Contribution::class, AuditLog::class] as $model) {
+        // M20 : User est observé aussi — basculer l'anonymat ou supprimer
+        // son compte change le nom crédité sur les fiches et dans le
+        // GeoJSON, l'ancien nom ne doit pas rester servi jusqu'à l'expiration
+        // du TTL (RGPD). M27 : Actualite est observée aussi — publier ou
+        // masquer une actualité change le sitemap, indexé sur le même epoch.
+        foreach ([Projet::class, Commune::class, Verification::class, Contribution::class, AuditLog::class, User::class, Actualite::class] as $model) {
             $model::observe(ApiCacheObserver::class);
         }
 

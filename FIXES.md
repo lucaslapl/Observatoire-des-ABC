@@ -2,6 +2,75 @@
 
 > ## Corrections appliquées (session du 2026-12-22)
 >
+> ### Lot 6 — « backend » : publication atomique, validations, caches, slugs (M19→M30 + M46)
+>
+> - **M19** publication atomique : `PropositionAbcController::store` et
+>   `Api/ContributionController::store` enveloppent création de la contribution
+>   + `applyContribution()` dans UNE `DB::transaction` ; un refus métier lève
+>   la nouvelle exception `App\Exceptions\PublicationContributionRefusee`
+>   (rollback complet → 422/redirection contrôlée), toute autre exception est
+>   catchée (`report()` + réponse contrôlée). Fini les contributions
+>   « en_attente » orphelines et les écritures partielles en cas d'exception.
+> - **M21** validations par type sur le canal inscrit : `statut_suggere`
+>   (statut), `annee_debut_suggeree` (date_debut), `lien`, `note`, `texte`
+>   (autre) obligatoires + `annee_fin >= annee_debut` — miroir du canal
+>   anonyme — PLUS gardes de défense en profondeur dans
+>   `ContributionService::applyContributionVerrouillee` (contenu vide →
+>   refus, années incohérentes → refus avant toute écriture).
+> - **M22** `accepte_licence=false` refusé explicitement à la création
+>   (règle `accepted`) ; les lectures publiques filtrent sur
+>   `licence_acceptee IS NULL OR true` : `Api/ContributionController::index`
+>   et `ContributionHistoriqueController::index`.
+> - **M23** migration `2026_12_22_100000_elargir_colonnes_contenus_long` :
+>   `projets.structure_porteuse` → varchar(300), `projets.url_page` →
+>   varchar(500), `verifications.lien` → varchar(500),
+>   `contributions.commentaire` → text (SQL brut par pilote, no-op SQLite).
+>   Vérifiée sur le PostgreSQL de dev (information_schema) ; test fonctionnel
+>   aux limites des validations.
+> - **M24 (+M46)** `GeocodeService::communeDetail()` distingue désormais
+>   `ok` / `inconnu` (vraie 404) / `indisponible` (429/5xx/réseau, avec
+>   `timeout(10)` et capture de `ConnectionException` — corrige au passage
+>   M46) au lieu d'un `null` ambigu. Les 4 appelants refusent les codes
+>   inconnus et avortent sans écriture sur indisponibilité ;
+>   `createCommunes()` reçoit des détails PRÉCHARGÉS (HTTP avant écritures)
+>   et n'insère jamais une commune sur un null.
+> - **M20** `User` ajouté aux modèles observés par `ApiCacheObserver` :
+>   bascule d'anonymat ou suppression de compte incrémentent l'epoch du cache
+>   API v1 (plus de nom périmé servi jusqu'au TTL — RGPD).
+> - **M25** `ApiCache::representation()` (source unique de vérité partagée
+>   avec `Api\V1\Controller::wantsGeoJson`) intégrée à `ApiCache::key()` +
+>   `Vary: Accept` posé par `CacheApiResponse` (y compris sur les 304) : fini
+>   le poisoning de variante via l'en-tête Accept. Vérifié en live (geo+json
+>   puis json sur la même URL → Content-Type corrects).
+> - **M26** ETag du GeoJSON étendu à `verifications` et `contributions`
+>   (tables réellement sérialisées) : un changement de verdict seul ne
+>   donne plus un 304 avec l'ancien statut.
+> - **M27** sitemap indexé sur le MÊME epoch que les données :
+>   `SitemapService::cleCourante()` = `abc:sitemap:v2:<epoch ApiCache>` ;
+>   toute écriture invalide le cache API (observateurs — `Actualite` ajoutée
+>   — + invalidations explicites du collect) périme automatiquement le
+>   sitemap. `flush()` et `ActualiteController::forgetCachedPages()` oublient
+>   la clé active + les clés héritées (avant : seule la clé légacy était
+>   oubliée).
+> - **M28** slugs d'actualités : `slugUnique()` avec suffixes -2, -3… en
+>   excluant l'ID courant en update, et repli non vide (`actualite`) pour les
+>   titres sans caractères slugifiables.
+> - **M29** `Projet::makeUniqueSlug()` consulte aussi
+>   `project_aliases.alias_slug` (en excluant les alias DU projet courant) :
+>   plus de détournement d'URL par réattribution d'un slug aliasé.
+> - **M30** `abc:import-sql` : liste blanche stricte des ordres de
+>   transaction (seuls BEGIN/COMMIT/START TRANSACTION/END sous leur forme
+>   exacte sont ignorés) ; tout autre ordre (ROLLBACK, COMMIT WORK…)
+>   est REFUSÉ avant exécution ; le `catch` passe à `\Throwable` pour que le
+>   message « rien n'a été écrit » soit toujours vrai.
+>
+> Vérifications lot 6 : **suite PHP complète 644 tests verts** (4625
+> assertions, dont 26 nouveaux tests M19→M30), Pint OK, PHPStan niveau 5
+> (scope CI complet) OK, migration M23 vérifiée sur le PostgreSQL de dev
+> (types de colonnes relus dans information_schema), smoke test local 200 sur
+> `/`, `/carte`, `/verify`, `/contributions`, `/actualites`, `/faq`,
+> `/sitemap.xml`, `/api/abc.geojson`, négociation Accept v1 vérifiée en live.
+>
 > ### Lot 5 — « lot front » : hydratation SSR, robustesse Vue/Leaflet, dates (M6→M18)
 >
 > - **M6** hydratation SSR : `resources/js/app.js` utilise désormais

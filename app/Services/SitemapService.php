@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ApiCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,12 +39,25 @@ class SitemapService
     ) {}
 
     /**
+     * Clé de cache de l'epoch courant : version + epoch des données (M27).
+     * Le sitemap est indexé sur le MÊME epoch que le cache API : toute
+     * écriture qui invalide le cache API (observateurs + invalidations
+     * explicites du collect, du géocodage, des statuts…) rend
+     * automatiquement le sitemap périmé. Les entrées des epochs précédents
+     * expirent seules après le TTL.
+     */
+    public function cleCourante(): string
+    {
+        return self::CACHE_KEY.':'.ApiCache::epoch();
+    }
+
+    /**
      * XML complet servi par /sitemap.xml, depuis le cache applicatif.
      */
     public function cached(): string
     {
         return Cache::remember(
-            self::CACHE_KEY,
+            $this->cleCourante(),
             now()->addHours(self::CACHE_TTL_HOURS),
             fn (): string => $this->render($this->sections()),
         );
@@ -59,13 +73,13 @@ class SitemapService
      */
     public function flush(): array
     {
-        foreach ([self::CACHE_KEY, ...self::LEGACY_CACHE_KEYS] as $key) {
+        foreach ([self::CACHE_KEY, ...self::LEGACY_CACHE_KEYS, $this->cleCourante()] as $key) {
             Cache::forget($key);
         }
 
         $sections = $this->sections();
 
-        Cache::put(self::CACHE_KEY, $this->render($sections), now()->addHours(self::CACHE_TTL_HOURS));
+        Cache::put($this->cleCourante(), $this->render($sections), now()->addHours(self::CACHE_TTL_HOURS));
 
         $counts = array_map('count', $sections);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProjectAlias;
 use App\Models\Projet;
 use App\Models\User;
 use App\Models\Verification;
@@ -217,5 +218,37 @@ class RenommageProjetTest extends TestCase
             ->assertJson(['ok' => true, 'nom' => 'ABC de Vitré 2026']);
 
         $this->assertSame('ABC de Vitré 2026', Projet::find($this->projetId)->nom_corrige);
+    }
+
+    public function test_m29_un_slug_alias_reserve_ne_peut_pas_etre_reattribue(): void
+    {
+        // Projet A : slug automatique depuis son nom.
+        $a = Projet::create([
+            'id' => 'abc-m29-a',
+            'nom' => 'ABC Alpha M29',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        $this->assertSame('abc-alpha-m29', $a->slug);
+
+        // Renommage de A : son ancien slug devient un alias (redirection 301).
+        ProjectAlias::create([
+            'project_id' => $a->id,
+            'alias_project_id' => null,
+            'alias_slug' => 'abc-alpha-m29',
+            'source' => 'renommage',
+        ]);
+        $a->update(['slug' => 'abc-alpha-m29-v2']);
+
+        // M29 : un AUTRE projet nommé pareil ne doit pas recevoir le slug
+        // aliasé — sinon /abc/abc-alpha-m29 afficherait B au lieu de
+        // rediriger vers A (détournement d'URL).
+        $this->assertSame('abc-alpha-m29-2', Projet::makeUniqueSlug('ABC Alpha M29'));
+
+        // … mais A peut reprendre son PROPRE slug historique.
+        $this->assertSame('abc-alpha-m29', Projet::makeUniqueSlug('ABC Alpha M29', $a->id));
+
+        // Functionnellement : l'URL aliasée redirige toujours vers A.
+        $this->get('/abc/abc-alpha-m29')->assertStatus(301);
     }
 }

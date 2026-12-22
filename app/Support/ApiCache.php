@@ -26,9 +26,13 @@ class ApiCache
 
     /**
      * Clé de cache d'une requête GET : epoch + méthode + chemin + query
-     * string triée (l'ordre des paramètres ne doit pas multiplier les
-     * clés). La méthode fait partie de la clé : un HEAD ne doit jamais
-     * partager l'entrée d'un GET.
+     * string triée + REPRÉSENTATION (M25). La méthode fait partie de la clé :
+     * un HEAD ne doit jamais partager l'entrée d'un GET. La représentation
+     * aussi : la négociation de format (paramètre format= ou en-tête Accept)
+     * change le corps de la réponse — sans elle dans la clé, un premier GET
+     * « Accept: application/geo+json » empoisonnait l'entrée servie ensuite
+     * à un GET « Accept: application/json » (et inversement) pendant tout
+     * le TTL.
      */
     public static function key(Request $request): string
     {
@@ -36,7 +40,28 @@ class ApiCache
         ksort($params);
 
         return 'abc:apiv1:'.self::epoch().':'
-            .md5($request->getMethod().' '.$request->getPathInfo().'?'.http_build_query($params));
+            .md5($request->getMethod().' '.$request->getPathInfo().'?'.http_build_query($params)
+                .' #'.self::representation($request));
+    }
+
+    /**
+     * Représentation négociée d'une requête API v1 : « geojson » ou « json ».
+     *
+     * Même règle que le contrôleur (paramètre format=geojson|json prioritaire,
+     * sinon en-tête Accept contenant geo+json, JSON par défaut) — source
+     * unique de vérité partagée avec Api\V1\Controller::wantsGeoJson.
+     */
+    public static function representation(Request $request): string
+    {
+        $format = $request->input('format');
+
+        if (is_string($format) && $format !== '') {
+            return strtolower($format) === 'geojson' ? 'geojson' : 'json';
+        }
+
+        return str_contains(strtolower((string) $request->header('Accept')), 'geo+json')
+            ? 'geojson'
+            : 'json';
     }
 
     /**

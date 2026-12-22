@@ -175,7 +175,8 @@ class SitemapTest extends TestCase
         $this->artisan('abc:sitemap:flush')->assertExitCode(0);
 
         $this->assertNull(Cache::get('abc:sitemap'), "l'entrée héritée doit être oubliée");
-        $this->assertTrue(Cache::has(SitemapService::CACHE_KEY), 'le sitemap frais doit être réchauffé');
+        // M27 : la clé active est suffixée par l'epoch des données.
+        $this->assertTrue(Cache::has(app(SitemapService::class)->cleCourante()), 'le sitemap frais doit être réchauffé');
 
         // Le sitemap servi vient du cache réchauffé par la commande.
         $this->get('/sitemap.xml')
@@ -236,6 +237,35 @@ class SitemapTest extends TestCase
             ->assertJsonPath('sections.abc_patrimoine', 1);
 
         $this->assertNull(Cache::get('abc:sitemap'));
-        $this->assertTrue(Cache::has(SitemapService::CACHE_KEY));
+        $this->assertTrue(Cache::has(app(SitemapService::class)->cleCourante()));
+    }
+
+    public function test_m27_une_ecriture_de_donnees_perime_le_sitemap_en_cache(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $this->seedData();
+
+        // Premier rendu : mis en cache sous la clé de l'epoch courant.
+        $this->get('/sitemap.xml')->assertOk();
+        $cle = app(SitemapService::class)->cleCourante();
+        $this->assertTrue(Cache::has($cle));
+
+        // Une écriture de donnée (ici : actualité publiée par un admin)
+        // incrémente l'epoch du cache API — le sitemap étant indexé sur le
+        // même epoch (M27), sa clé change et le prochain /sitemap.xml est
+        // re-rendu avec la nouvelle URL. Avant M27, la clé active n'était
+        // jamais oubliée : le sitemap restait figé jusqu'à 12 h.
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $this->actingAs($admin)->post('/actualites', [
+            'titre' => 'Nouvelle actualité M27',
+            'contenu' => 'Contenu de test',
+            'statut' => 'publie',
+        ])->assertRedirect();
+
+        $this->assertNotSame($cle, app(SitemapService::class)->cleCourante());
+        $this->get('/sitemap.xml')
+            ->assertOk()
+            ->assertSee('/actualites/nouvelle-actualite-m27', false);
     }
 }

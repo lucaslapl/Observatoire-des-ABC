@@ -66,6 +66,13 @@ class ContributionHistoriqueController extends Controller
                 'projets.nom as projet_nom', 'projets.slug as projet_slug',
             ])
             ->whereNotIn('contributions.statut', ['annulee'])
+            // M22 : une contribution enregistrée avec accepte_licence=false
+            // n'est jamais exposée publiquement (payload, commentaire) —
+            // la base légale de rediffusion (Licence Ouverte 2.0) doit avoir
+            // été acceptée, ou la case absente pour les clients anciens.
+            ->where(fn ($q) => $q
+                ->whereNull('contributions.licence_acceptee')
+                ->orWhere('contributions.licence_acceptee', true))
             ->orderByDesc('contributions.created_at')
             ->orderByDesc('contributions.id');
 

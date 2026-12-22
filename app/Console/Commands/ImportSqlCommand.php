@@ -77,7 +77,10 @@ class ImportSqlCommand extends Command
                     }
                 }
             });
-        } catch (\PDOException $e) {
+        } catch (\Throwable $e) {
+            // M30 : tout throwable annule la transaction Laravel — le
+            // message « rien n'a été écrit » est donc vrai dans tous les
+            // cas, y compris un ordre de transaction refusé (RuntimeException).
             $this->error("Échec de l'import, rien n'a été écrit (transaction annulée) :");
             $this->error('  '.$e->getMessage());
 
@@ -94,11 +97,29 @@ class ImportSqlCommand extends Command
      * Exécute un relevé. Les « SET » de session (client_encoding,
      * statement_timeout…) sont ignorés silencieusement s'ils ne sont pas
      * supportés par le pilote — tout le reste doit réussir.
+     *
+     * M30 : les ordres de contrôle de transaction sont une LISTE BLANCHE
+     * stricte. Seuls BEGIN / COMMIT / START TRANSACTION / END sous leur
+     * forme exacte sont ignorés (l'atomicité est gérée par la commande) ;
+     * Tout AUTRE ordre de ce type (ROLLBACK, COMMIT WORK, BEGIN WORK,
+     * SAVEPOINT…) est REFUSÉ avant exécution — exécuté dans la transaction
+     * Laravel, il la terminerait prématurément : les relevés suivants
+     * seraient autocommittés et la commande mentirait sur le rollback.
      */
     private function executer(\PDO $pdo, string $sql): void
     {
-        if (preg_match('/^(BEGIN|COMMIT|START TRANSACTION|END);?$/i', trim($sql))) {
+        $trim = trim($sql);
+        if (preg_match('/^(BEGIN|COMMIT|START TRANSACTION|END);?$/i', $trim)) {
             return; // atomicité gérée par la commande (DB::transaction)
+        }
+        if (preg_match('/^(ROLLBACK|COMMIT|START|END|BEGIN|SAVEPOINT|RELEASE|ABORT)\b/i', $trim)) {
+            $ordre = strtok($trim, " \t\n;");
+
+            throw new RuntimeException(
+                "Ordre de contrôle de transaction non supporté dans un dump : « {$ordre} » — import refusé "
+                .'(seuls BEGIN, COMMIT, START TRANSACTION et END sous leur forme exacte sont acceptés, '
+                .'l\'atomicité est gérée par la commande).'
+            );
         }
         try {
             $pdo->exec($sql);

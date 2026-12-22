@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Commune;
+use App\Models\Contribution;
 use App\Models\Projet;
 use App\Models\User;
+use App\Models\Verification;
 use App\Services\GeoJsonService;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,6 +42,13 @@ class GeoJsonController extends Controller
 
     private function etag(): string
     {
+        // M26 : l'ETag couvre TOUTES les tables sérialisées dans le GeoJSON —
+        // projets, communes, users (crédit des contributeurs) mais aussi
+        // verifications (etat/note/lien exposés dans les properties) et
+        // contributions (noms des auteurs de propositions). Avant, un
+        // modérateur qui ne changeait que verifications.etat laissait l'ETag
+        // inchangé : les clients avec If-None-Match recevaient un 304 et
+        // gardaient l'ancien statut indéfiniment.
         return '"'.md5(implode('|', [
             Projet::max('updated_at'),
             Projet::count(),
@@ -47,6 +56,10 @@ class GeoJsonController extends Controller
             Commune::count(),
             User::max('updated_at'),
             User::count(),
+            Verification::max('updated_at'),
+            Verification::count(),
+            Contribution::max('updated_at'),
+            Contribution::count(),
         ])).'"';
     }
 }

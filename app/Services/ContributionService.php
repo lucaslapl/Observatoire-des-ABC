@@ -226,23 +226,45 @@ class ContributionService
             return $this->applyStructurePorteuse($c, $admin);
         }
 
+        // M21 : une contribution « simple » sans contenu ne doit jamais
+        // être appliquée — l'effet serait nul (ou destructeur pour
+        // date_debut : la ligne « Dates confirmées » serait effacée sans
+        // remplacement) alors que la contribution serait marquée
+        // « validee ». Garde de défense en profondeur, en plus des
+        // validations des contrôleurs (canaux inscrit et anonyme).
+        $payload = self::payloadArray($c);
+        $contenuManquant = match ($c->type) {
+            'statut' => trim((string) ($payload['statut_suggere'] ?? '')) === '',
+            'date_debut' => trim((string) ($payload['annee_debut_suggeree'] ?? '')) === '',
+            'lien' => trim((string) ($payload['lien'] ?? '')) === '',
+            'note' => trim((string) ($payload['note'] ?? '')) === '',
+            'autre' => trim((string) ($payload['texte'] ?? '')) === '',
+            default => false,
+        };
+        if ($contenuManquant) {
+            return ['ok' => false, 'error' => 'Contribution sans contenu : rien à appliquer.'];
+        }
+        if ($c->type === 'date_debut') {
+            $debut = (int) ($payload['annee_debut_suggeree'] ?? 0);
+            $fin = (int) ($payload['annee_fin_suggeree'] ?? 0);
+            if ($debut > 0 && $fin > 0 && $fin < $debut) {
+                return ['ok' => false, 'error' => "L'année de fin ({$fin}) précède l'année de début ({$debut}) : correction refusée."];
+            }
+        }
+
         $avant = $this->projectStateOf($c->projet_id);
-        $cible = $this->verificationTarget($c->type, $c->payload_json ?? [], $avant);
+        $cible = $this->verificationTarget($c->type, $payload, $avant);
 
         $this->saveVerification($c->projet_id, $cible, $admin);
 
         if ($c->type === 'date_debut') {
-            $payload = $c->payload_json ?? [];
-            $payload = is_array($payload) ? $payload : (json_decode((string) $payload, true) ?: []);
-            $debut = isset($payload['annee_debut_suggeree']) ? (int) $payload['annee_debut_suggeree'] : null;
-            $fin = isset($payload['annee_fin_suggeree']) ? (int) $payload['annee_fin_suggeree'] : null;
-            $debutInt = is_int($debut) ? $debut : null;
-            if ($debutInt !== null || $fin !== null) {
-                Projet::where('id', $c->projet_id)->update([
-                    'annee_debut' => $debutInt,
-                    'annee_fin' => $fin,
-                ]);
-            }
+            // L'année de fin absente est effacée (même pipeline que les
+            // suggestions de type date_debut) ; le garde-fou ci-dessus
+            // garantit que l'année de début est présente.
+            Projet::where('id', $c->projet_id)->update([
+                'annee_debut' => isset($payload['annee_debut_suggeree']) ? (int) $payload['annee_debut_suggeree'] : null,
+                'annee_fin' => isset($payload['annee_fin_suggeree']) ? (int) $payload['annee_fin_suggeree'] : null,
+            ]);
         }
 
         $apres = $this->projectStateOf($c->projet_id);
@@ -565,6 +587,31 @@ class ContributionService
         $statutSuggere = (string) ($payload['statut_suggere'] ?? '');
         $lien = $payload['lien'] ?? null;
 
+        $communes = array_values($payload['communes'] ?? []);
+
+        // M24/M19 : précharger les détails géographiques AVANT toute
+        // écriture. Un code inconnu du référentiel (vraie 404) fait
+        // refuser la proposition ; une indisponibilité amont (429/5xx/
+        // réseau) avorte sans rien écrire — dans les deux cas aucune
+        // commune fictive n'est publiée et l'auteur peut réessayer.
+        $details = [];
+        foreach ($communes as $commune) {
+            $code = (string) ($commune['code'] ?? '');
+            if ($code === '' || isset($details[$code])) {
+                continue;
+            }
+            $detail = $this->geocode->communeDetail($code);
+            if ($detail['statut'] === 'inconnu') {
+                return ['ok' => false, 'error' => "Le code INSEE {$code} est inconnu du référentiel géographique "
+                    .'français : vérifiez le code de la commune proposée.'];
+            }
+            if ($detail['statut'] === 'indisponible') {
+                return ['ok' => false, 'error' => 'Le service de géocodage est momentanément indisponible : '
+                    .'rien n\'a été publié, réessayez dans quelques instants.'];
+            }
+            $details[$code] = $detail;
+        }
+
         Projet::create([
             'id' => $id,
             'nom' => $nom,
@@ -581,8 +628,7 @@ class ContributionService
             'url_page' => $lien,
         ]);
 
-        $communes = array_values($payload['communes'] ?? []);
-        $this->createCommunes($id, $communes);
+        $this->createCommunes($id, $communes, $details);
 
         $this->saveVerification($id, [
             'etat' => $this->verificationEtatPourStatut($statutSuggere) ?? 'a_verifier',
@@ -672,11 +718,27 @@ class ContributionService
             ->all();
         $nouveaux = array_values(array_diff($demandees, $existants));
 
+        // M24/M19 : précharger les détails AVANT toute écriture — code
+        // inconnu = refus, indisponibilité amont = abandon sans écriture.
+        $details = [];
+        foreach ($nouveaux as $code) {
+            $detail = $this->geocode->communeDetail($code);
+            if ($detail['statut'] === 'inconnu') {
+                return ['ok' => false, 'error' => "Le code INSEE {$code} est inconnu du référentiel géographique "
+                    .'français : ajout refusé.'];
+            }
+            if ($detail['statut'] === 'indisponible') {
+                return ['ok' => false, 'error' => 'Le service de géocodage est momentanément indisponible : '
+                    .'rien n\'a été modifié, réessayez dans quelques instants.'];
+            }
+            $details[$code] = $detail;
+        }
+
         // Garde-fou d'anomalie géographique (même seuil que la détection du
         // collect) : une commune très éloignée du périmètre est presque
         // toujours un homonyme mal choisi. Revérifié à l'application : le
         // périmètre a pu changer entre la suggestion et la modération.
-        if ($refus = $this->communeTropEloignee($projetId, $nouveaux)) {
+        if ($refus = $this->communeTropEloignee($projetId, $nouveaux, $details)) {
             return $refus;
         }
 
@@ -684,7 +746,7 @@ class ContributionService
             $this->createCommunes($projetId, array_map(
                 fn (string $code) => ['code' => $code],
                 $nouveaux,
-            ));
+            ), $details);
             // Commune::insert ne déclenche pas les événements de modèle :
             // le cache de l'API est invalidé explicitement, comme au collect.
             ApiCache::invalidate();
@@ -706,17 +768,20 @@ class ContributionService
      * Garde-fou d'anomalie : parmi les codes proposés, cherche une commune
      * trop éloignée du périmètre existant (seuil du collect). Retourne le
      * refus formaté (['ok' => false, 'error' => …]) ou null si tout est
-     * cohérent. Les communes non géocodables ne sont pas jugées : le
-     * contributeur n'en est pas tenu responsable.
+     * cohérent. Les communes sans coordonnées exploitables (outre-mer sans
+     * centre) ne sont pas jugées.
      *
      * @param  array<int, string>  $codes
+     * @param  array<string, array{statut: string, nom: ?string, lon: float, lat: float}>  $details  détails déjà préchargés (évite un double appel HTTP)
      * @return array{ok: false, error: string}|null
      */
-    protected function communeTropEloignee(string $projetId, array $codes): ?array
+    protected function communeTropEloignee(string $projetId, array $codes, array $details = []): ?array
     {
         foreach ($codes as $code) {
-            $detail = $this->geocode->communeDetail($code);
-            if ($detail === null || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)) {
+            $detail = $details[$code] ?? $this->geocode->communeDetail($code);
+            if ($detail['statut'] !== 'ok'
+                || ((float) $detail['lat'] === 0.0 && (float) $detail['lon'] === 0.0)
+            ) {
                 continue;
             }
             $d = $this->anomalies->distanceHorsPerimetre($projetId, (float) $detail['lat'], (float) $detail['lon']);
@@ -1121,13 +1186,17 @@ class ContributionService
     /**
      * Crée les communes d'un projet issu d'une contribution : libellé,
      * département, région, EPCI, coordonnées et démographie depuis
-     * geo.api.gouv.fr (mis en cache dans geo_cache comme le collect). Un
-     * code injoignable reste en base sans coordonnées : le prochain
-     * collect le géocodera, le projet n'est jamais bloqué là-dessus.
+     * geo.api.gouv.fr (mis en cache dans geo_cache comme le collect).
+     *
+     * M24 : les détails sont PRÉCHARGÉS par l'appelant (avant toute
+     * écriture) — un code inconnu ou une indisponibilité amont a déjà
+     * fait échouer l'application en amont, aucune commune fictive n'est
+     * insérée sur un null.
      *
      * @param  array<int, array{code?: string, nom?: string}>  $communes
+     * @param  array<string, array{statut: string, nom: ?string, lon: float, lat: float, population: ?int, surface_km2: ?float, departement: ?string, region: ?string, epci: ?string}>  $details  détails préchargés indexés par code INSEE
      */
-    protected function createCommunes(string $projetId, array $communes): void
+    protected function createCommunes(string $projetId, array $communes, array $details = []): void
     {
         $rows = [];
         $seen = [];
@@ -1138,19 +1207,26 @@ class ContributionService
             }
             $seen[$code] = true;
 
-            $detail = $this->geocode->communeDetail($code);
+            // Repli défensif : un code sans détail préchargé est resynchronisé
+            // ici ; s'il est inconnu ou si l'API est indisponible, la commune
+            // n'est PAS insérée (jamais de publication sur un null, M24).
+            $detail = $details[$code] ?? $this->geocode->communeDetail($code);
+            if ($detail['statut'] !== 'ok') {
+                continue;
+            }
+
             $rows[] = [
                 'projet_id' => $projetId,
                 'code_geographique' => $code,
                 'libelle_geographique' => $detail['nom'] ?? ($commune['nom'] ?? null),
                 'epci' => $detail['epci'] ?? null,
                 'departement' => $detail['departement'] ?? null,
-                'libelle_departement' => $detail !== null && $detail['departement'] !== null
+                'libelle_departement' => $detail['departement'] !== null
                     ? $this->departements->label($detail['departement'])
                     : null,
                 'region' => isset($detail['region']) ? $this->regions->normalizeToLabel($detail['region']) : null,
-                'lon' => $detail !== null ? $detail['lon'] : null,
-                'lat' => $detail !== null ? $detail['lat'] : null,
+                'lon' => $detail['lon'],
+                'lat' => $detail['lat'],
                 'population' => $detail['population'] ?? null,
                 'surface_km2' => $detail['surface_km2'] ?? null,
                 'created_at' => now(),

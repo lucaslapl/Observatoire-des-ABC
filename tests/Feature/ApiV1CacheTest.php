@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Commune;
 use App\Models\Projet;
+use App\Models\User;
 use App\Models\Verification;
+use App\Support\ApiCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -115,5 +118,61 @@ class ApiV1CacheTest extends TestCase
 
         // Deux query strings différentes = deux réponses distinctes.
         $this->getJson('/api/v1/projets?statut=termine')->assertOk();
+    }
+
+    public function test_m25_la_representation_negociee_fait_partie_de_la_cle(): void
+    {
+        Projet::create([
+            'id' => 'abc-rep',
+            'nom' => 'ABC Représentation',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::create([
+            'projet_id' => 'abc-rep',
+            'code_geographique' => '34087',
+            'libelle_geographique' => 'Montpellier',
+            'lon' => 3.87,
+            'lat' => 43.61,
+        ]);
+
+        // Ordre 1 : geo+json D'ABORD, puis json. Sans M25, le second GET
+        // recevait l'entrée geojson mise en cache par le premier (même URL,
+        // même query string) pendant tout le TTL.
+        $geo = $this->withHeaders(['Accept' => 'application/geo+json'])->get('/api/v1/projets');
+        $geo->assertOk()->assertHeader('Content-Type', 'application/geo+json');
+        $geo->assertHeader('Vary', 'Accept');
+        $this->assertSame('FeatureCollection', $geo->json('type'));
+
+        $json = $this->getJson('/api/v1/projets');
+        $json->assertOk()->assertHeader('Content-Type', 'application/json');
+        $this->assertIsArray($json->json('data'));
+
+        // Ordre inverse après vidage : json d'abord, puis geo+json.
+        Cache::flush();
+        $json2 = $this->getJson('/api/v1/projets');
+        $json2->assertOk()->assertHeader('Content-Type', 'application/json');
+
+        $geo2 = $this->withHeaders(['Accept' => 'application/geo+json'])->get('/api/v1/projets');
+        $geo2->assertOk()->assertHeader('Content-Type', 'application/geo+json');
+        $this->assertSame('FeatureCollection', $geo2->json('type'));
+    }
+
+    public function test_m20_anonymat_et_suppression_de_compte_invalident_le_cache(): void
+    {
+        $user = User::factory()->create();
+
+        // Bascule d'anonymat via la vraie route du profil : le nom crédité
+        // sur les fiches change → l'epoch du cache API doit bouger (RGPD).
+        $epoch = ApiCache::epoch();
+        $this->actingAs($user)->put('/profil/anonymat', ['contributions_anonymes' => true])
+            ->assertRedirect();
+        $this->assertGreaterThan($epoch, ApiCache::epoch());
+
+        // Suppression du compte : les contributions sont anonymisées.
+        $epoch2 = ApiCache::epoch();
+        $this->actingAs($user)->delete('/profil', ['current_password' => 'password'])
+            ->assertRedirect();
+        $this->assertGreaterThan($epoch2, ApiCache::epoch());
     }
 }

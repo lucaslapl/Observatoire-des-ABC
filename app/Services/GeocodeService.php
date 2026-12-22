@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Commune;
 use App\Models\GeoCache;
 use App\Support\ApiCache;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -85,27 +86,53 @@ class GeocodeService
     }
 
     /**
-     * Détail d'une commune par code INSEE (propositions d'ABC manquants) :
-     * nom, coordonnées, démographie et découpage administratif. Les
-     * coordonnées sont mises en cache dans geo_cache comme le collect :
-     * le prochain enrichGeocoding ne re-requêtera pas le code.
+     * Détail d'une commune par code INSEE (propositions d'ABC manquants,
+     * ajouts au périmètre) : nom, coordonnées, démographie et découpage
+     * administratif. Les coordonnées sont mises en cache dans geo_cache
+     * comme le collect : le prochain enrichGeocoding ne re-requêtera pas
+     * le code.
      *
-     * Retourne null si le code est inconnu de l'API ou injoignable : la
-     * commune reste alors insérée sans coordonnées et le prochain collect
-     * la géocodera (aucun blacklistage lon=0/lat=0 sur un échec réseau).
+     * M24/M46 : le résultat DISTINGUE trois cas, car les appelants ne
+     * doivent jamais publier une commune fictive ni écrire sur une
+     * indisponibilité amont :
+     * - « ok » : commune trouvée (coordonnées éventuellement 0/0 pour un
+     *   territoire sans centre, ex. certaines collectivités d'outre-mer) ;
+     * - « inconnu » : vraie 404, le code n'existe pas dans le référentiel
+     *   → l'appelant REFUSE la proposition (rien n'est écrit) ;
+     * - « indisponible » : 429/5xx/erreur réseau → l'appelant AVORTE sans
+     *   écriture et invite à réessayer (erreur transitoire).
      *
-     * @return array{nom: ?string, lon: float, lat: float, population: ?int, surface_km2: ?float, departement: ?string, region: ?string, epci: ?string}|null
+     * @return array{statut: 'ok'|'inconnu'|'indisponible', nom: ?string, lon: float, lat: float, population: ?int, surface_km2: ?float, departement: ?string, region: ?string, epci: ?string}
      */
-    public function communeDetail(string $code): ?array
+    public function communeDetail(string $code): array
     {
-        $res = Http::acceptJson()
-            ->withHeaders(['User-Agent' => config('abc.user_agent')])
-            ->get("https://geo.api.gouv.fr/communes/{$code}", [
-                'fields' => 'name,centre,population,surface,codeDepartement,codeRegion,codeEpci',
-            ]);
+        $vide = [
+            'nom' => null, 'lon' => 0.0, 'lat' => 0.0, 'population' => null,
+            'surface_km2' => null, 'departement' => null, 'region' => null, 'epci' => null,
+        ];
+
+        try {
+            $res = Http::acceptJson()
+                ->withHeaders(['User-Agent' => config('abc.user_agent')])
+                ->timeout(10)
+                ->get("https://geo.api.gouv.fr/communes/{$code}", [
+                    'fields' => 'name,centre,population,surface,codeDepartement,codeRegion,codeEpci',
+                ]);
+        } catch (ConnectionException) {
+            // M46 : timeout/réseau ne doit plus produire une 500 — c'est une
+            // indisponibilité transitoire, l'appelant avorte sans écriture.
+            return ['statut' => 'indisponible'] + $vide;
+        }
+
+        if ($res->status() === 404) {
+            // Code réellement inconnu du référentiel : l'appelant refuse.
+            return ['statut' => 'inconnu'] + $vide;
+        }
 
         if (! $res->successful()) {
-            return null;
+            // 429 / 5xx : transitoire, rien n'est écrit (ni ici ni dans
+            // geo_cache — un marquage 0/0 blacklisterait le code à tort).
+            return ['statut' => 'indisponible'] + $vide;
         }
 
         $j = $res->json();
@@ -132,10 +159,10 @@ class GeocodeService
             $updates,
         );
 
-        return [
+        return ['statut' => 'ok'] + [
             'nom' => $j['name'] ?? $j['nom'] ?? null,
-            'lon' => $updates['lon'],
-            'lat' => $updates['lat'],
+            'lon' => (float) $updates['lon'],
+            'lat' => (float) $updates['lat'],
             'population' => $population,
             'surface_km2' => $surfaceKm2,
             'departement' => $j['codeDepartement'] ?? null,

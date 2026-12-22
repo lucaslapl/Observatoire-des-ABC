@@ -138,4 +138,35 @@ class GeoJsonCacheTest extends TestCase
         $this->assertArrayNotHasKey('note_auto', $feature['properties']);
         $this->assertStringNotContainsString('Correction audit', json_encode($response->json()));
     }
+
+    public function test_m26_un_changement_de_verification_seul_change_l_etag(): void
+    {
+        Projet::create([
+            'id' => 'abc-verif-etag',
+            'nom' => 'ABC Verif ETag',
+            'statut' => 'en_cours',
+            'source' => 'datagouv',
+        ]);
+        Commune::create(['projet_id' => 'abc-verif-etag', 'code_geographique' => '10100', 'libelle_geographique' => 'V', 'lon' => 2.35, 'lat' => 48.85]);
+
+        $etag1 = $this->getJson('/api/abc.geojson')->getEtag();
+
+        // Seule la table verifications change (etat/note/lien sont
+        // sérialisés dans les properties du GeoJSON) : ni projets ni
+        // communes ne bougent.
+        Verification::create([
+            'projet_id' => 'abc-verif-etag',
+            'etat' => 'confirme_termine',
+            'note' => 'Terrain terminé',
+        ]);
+
+        // L'ancien ETag ne doit PLUS donner un 304 : avant M26, l'ETag
+        // ignorait verifications et le client gardait l'ancien statut
+        // indéfiniment.
+        $response = $this->getJson('/api/abc.geojson', ['If-None-Match' => $etag1]);
+        $response->assertOk();
+        $this->assertNotSame($etag1, $response->getEtag());
+        $feature = collect($response->json('features'))->firstWhere('properties.projet_id', 'abc-verif-etag');
+        $this->assertSame('confirme_termine', $feature['properties']['verif_etat']);
+    }
 }

@@ -61,7 +61,17 @@ class Projet extends Model
 
         $slug = $base;
         $n = 2;
-        while (static::query()->where('slug', $slug)->where('id', '!=', $ignoreId)->exists()) {
+        // M29 : les alias historiques (project_aliases.alias_slug) réservent
+        // aussi leur slug — sans ce contrôle, renommer un projet B « Foo »
+        // alors que « foo » est l'alias du projet A donnait à B le slug
+        // « foo » et /abc/foo affichait B au lieu de rediriger vers A
+        // (détournement d'URL). Les alias DU projet courant (ignoreId) ne
+        // bloquent pas : un projet peut reprendre son propre slug historique.
+        while (static::query()->where('slug', $slug)->where('id', '!=', $ignoreId)->exists()
+            || ProjectAlias::query()->where('alias_slug', $slug)
+                ->when($ignoreId !== null, fn ($q) => $q->where('project_id', '!=', $ignoreId))
+                ->exists()
+        ) {
             $slug = $base.'-'.$n++;
         }
 
