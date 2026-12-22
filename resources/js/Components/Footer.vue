@@ -76,11 +76,15 @@ const colonnes = [
                     Données réutilisées en lisant
                     <a href="https://data.gouv.fr" rel="noopener">data.gouv.fr</a>. Projet ouvert.
                 </div>
+                <div class="mb-1">
+                    <a href="https://www.gnu.org/licenses/agpl-3.0.fr.html" target="_blank" rel="noopener">AGPL-3.0</a>
+                    · <a href="https://github.com/lucaslapl/Observatoire-des-ABC" target="_blank" rel="noopener">code source public</a>
+                    · <Link href="/api">API ouverte</Link>
+                    · <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener">Licence Ouverte 2.0</a>
+                </div>
                 <div>
                     Développé par
                     <a href="https://lucaslaplanche.fr" target="_blank" rel="noopener">Lucas LAPLANCHE</a>
-                    · Code source sur
-                    <a href="https://github.com/lucaslapl/Observatoire-des-ABC" target="_blank" rel="noopener">GitHub</a>
                 </div>
             </div>
         </div>
