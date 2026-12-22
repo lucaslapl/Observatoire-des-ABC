@@ -20,12 +20,38 @@ use PDO;
  * Import one-shot de l'ancienne base SQLite (data/abc.db) vers PostgreSQL.
  * Préserve les données humaines : verifications, contributions, audit_log,
  * ainsi que le cache géographique.
+ *
+ * Garde-fous : refus si une table cible contient déjà des données (l'import
+ * vide ces tables avant d'écrire — sur une base peuplée il détruirait le
+ * travail humain), sauf --force explicite ; et transaction englobante : une
+ * erreur en cours d'import ne laisse aucune écriture partielle.
  */
 class ImportLegacyCommand extends Command
 {
-    protected $signature = 'abc:import-legacy {--sqlite= : chemin de la base SQLite (défaut data/abc.db)}';
+    protected $signature = 'abc:import-legacy
+        {--sqlite= : chemin de la base SQLite (défaut data/abc.db)}
+        {--force : écraser les tables même non vides (destructeur : travail humain perdu)}';
 
-    protected $description = 'Importe les données de l\'ancienne base SQLite vers PostgreSQL';
+    protected $description = 'Importe les données de l\'ancienne base SQLite vers PostgreSQL (base vide requise, sauf --force)';
+
+    /**
+     * Tables que l'import vide avant d'écrire. Toute donnée y est du travail
+     * humain ou de la curation à préserver (contributions, vérifications,
+     * audit, exclusions, alias, décisions de doublons…).
+     */
+    private const TABLES_CIBLES = [
+        'projets',
+        'communes',
+        'snapshots',
+        'enrichissements',
+        'verifications',
+        'contributions',
+        'audit_log',
+        'geo_cache',
+        'project_exclusions',
+        'project_aliases',
+        'doublon_decisions',
+    ];
 
     public function handle(): int
     {
@@ -36,50 +62,86 @@ class ImportLegacyCommand extends Command
             return self::FAILURE;
         }
 
+        // Garde-fou : l'import est conçu pour une base VIERGE. Sans --force,
+        // on refuse dès que les tables cibles contiennent des données.
+        $nonVides = $this->tablesNonVides();
+        if ($nonVides !== [] && ! $this->option('force')) {
+            $this->error('Import refusé : des données existent déjà dans : '.implode(', ', $nonVides).'.');
+            $this->line('abc:import-legacy est destiné à une base vide. Relancer avec --force pour écraser (destructeur).');
+
+            return self::FAILURE;
+        }
+
         $pdo = new PDO("sqlite:{$path}");
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-        // L'import est idempotent : on repart d'une table vide (les FKs
-        // cascadent sur les tables liées).
-        AuditLog::query()->delete();
-        Contribution::query()->delete();
-        Verification::query()->delete();
-        Enrichissement::query()->delete();
-        Snapshot::query()->delete();
-        Commune::query()->delete();
-        Projet::query()->delete();
-        GeoCache::query()->delete();
+        try {
+            // Tout ou rien : une erreur en cours d'import (payload JSON
+            // invalide, contrainte…) annule les suppressions ET les
+            // insertions déjà faites.
+            DB::transaction(function () use ($pdo): void {
+                // On repart de tables vides (les FKs cascadent sur les tables liées).
+                AuditLog::query()->delete();
+                Contribution::query()->delete();
+                Verification::query()->delete();
+                Enrichissement::query()->delete();
+                Snapshot::query()->delete();
+                Commune::query()->delete();
+                Projet::query()->delete();
+                GeoCache::query()->delete();
 
-        $this->importProjets($pdo);
-        $this->importCommunes($pdo);
-        $this->importSnapshots($pdo);
-        $this->importEnrichissements($pdo);
-        $this->importVerifications($pdo);
-        $this->importContributions($pdo);
-        $this->importAuditLog($pdo);
-        $this->importGeoCache();
+                $this->importProjets($pdo);
+                $this->importCommunes($pdo);
+                $this->importSnapshots($pdo);
+                $this->importEnrichissements($pdo);
+                $this->importVerifications($pdo);
+                $this->importContributions($pdo);
+                $this->importAuditLog($pdo);
+                $this->importGeoCache();
 
-        // Rétro-remplissage de la géométrie PostGIS à partir de lon/lat
-        // (les anciennes communes n'avaient pas de colonne geom).
-        // Garde : la colonne geom n'existe que sous PostgreSQL + PostGIS
-        // (pas sous SQLite, utilisée par les tests).
-        if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasColumn('communes', 'geom')) {
-            $this->line('geometry…');
-            $updated = DB::table('communes')
-                ->whereNotNull('lon')
-                ->where('lon', '!=', 0)
-                ->where('lat', '!=', 0)
-                ->update(['geom' => DB::raw('ST_SetSRID(ST_MakePoint(lon, lat), 4326)')]);
-            $this->line("geometry : {$updated} communes");
+                // Rétro-remplissage de la géométrie PostGIS à partir de lon/lat
+                // (les anciennes communes n'avaient pas de colonne geom).
+                // Garde : la colonne geom n'existe que sous PostgreSQL + PostGIS
+                // (pas sous SQLite, utilisée par les tests).
+                if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasColumn('communes', 'geom')) {
+                    $this->line('geometry…');
+                    $updated = DB::table('communes')
+                        ->whereNotNull('lon')
+                        ->where('lon', '!=', 0)
+                        ->where('lat', '!=', 0)
+                        ->update(['geom' => DB::raw('ST_SetSRID(ST_MakePoint(lon, lat), 4326)')]);
+                    $this->line("geometry : {$updated} communes");
+                }
+            });
+        } catch (\Throwable $e) {
+            $this->error('Import annulé — transaction annulée, aucune écriture conservée :');
+            $this->error('  '.$e->getMessage());
+
+            return self::FAILURE;
         }
 
-        // L'import écrit en masse (sans observateurs) : le cache
-        // applicatif de l'API v1 est invalidé explicitement.
+        // L'import écrit en masse (sans observateurs) : le cache applicatif
+        // de l'API v1 est invalidé explicitement, après le commit.
         ApiCache::invalidate();
 
         $this->info('Import terminé.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @return array<int, string> tables cibles qui contiennent déjà des lignes
+     */
+    private function tablesNonVides(): array
+    {
+        $nonVides = [];
+        foreach (self::TABLES_CIBLES as $table) {
+            if (DB::table($table)->count() > 0) {
+                $nonVides[] = $table;
+            }
+        }
+
+        return $nonVides;
     }
 
     private function importProjets(PDO $pdo): void

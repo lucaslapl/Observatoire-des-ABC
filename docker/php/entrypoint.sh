@@ -48,12 +48,18 @@ exit(1);
 php artisan migrate --force --graceful
 php artisan db:seed --force
 
-# --- Import historique une seule fois (base vide) ---
+# --- Import historique une seule fois (base vraiment vide) ---
+# On ne lance l'import que si AUCUNE donnée n'existe : projets ET travail
+# humain (contributions, vérifications, audit). Une base avec des propositions
+# « nouveau_projet » (projet_id NULL) mais zéro projet ne doit pas être écrasée.
+# L'échec de l'import ne bloque pas le démarrage du conteneur de dev.
 if [ -f data/abc.db ]; then
-    count=$(php artisan tinker --execute='echo \App\Models\Projet::count();' 2>/dev/null | tail -n1 | tr -d "[:space:]")
+    count=$(php artisan tinker --execute='echo \App\Models\Projet::count() + \App\Models\Contribution::count() + \App\Models\Verification::count() + \App\Models\AuditLog::count();' 2>/dev/null | tail -n1 | tr -d "[:space:]")
     if [ "${count:-1}" = "0" ]; then
         echo "entrypoint: import des données historiques (abc:import-legacy)..."
-        php artisan abc:import-legacy
+        php artisan abc:import-legacy || echo "entrypoint: ÉCHEC de l'import historique (voir ci-dessus) — démarrage sans données historiques"
+    else
+        echo "entrypoint: base non vide (projets+contributions+verifications+audit = ${count}) — import historique sauté"
     fi
 fi
 

@@ -2,6 +2,50 @@
 
 > ## Corrections appliquées (session du 2026-12-22)
 >
+> ### Lot 3 — « exploitation » : seed, cache sources, import legacy, backups (C9, C13, C8, C10, C11 + M47)
+>
+> - **C9** seed admin : `AdminUserSeeder` ne fait plus `updateOrCreate` — si le
+>   compte `ADMIN_EMAIL` existe déjà, le seed n'y touche **plus du tout**
+>   (mot de passe, nom, rôles inchangés) et l'avertit. Fini la
+>   réinitialisation du mot de passe admin à chaque redémarrage du conteneur.
+> - **C13** cache de téléchargement : `DownloadService` indexe désormais le
+>   cache par **URL complète** (nom lisible + empreinte sha256 tronquée,
+>   méthode publique `cachePath()`) et avec un **TTL** (`abc.cache_ttl_hours`,
+>   défaut 24 h, env `SOURCES_CACHE_TTL_HOURS`, 0 = sans expiration). Une
+>   nouvelle révision publiée sous une nouvelle URL (même nom de fichier) est
+>   réellement retéléchargée ; deux sources homonymes ne se contaminent plus.
+>   `DataFixCommand::lireRegistre()` (qui lisait le cache par nom en dur) et
+>   les fixtures des tests de collecteurs ont été migrés sur `cachePath()`.
+> - **C8** `abc:import-legacy` : refus explicite si une table cible contient
+>   déjà des données (projets, communes, contributions, vérifications, audit,
+>   geo_cache, **exclusions, alias, décisions de doublons**…) sauf `--force`
+>   assumé ; tout l'import est enveloppé dans une `DB::transaction()` (une
+>   erreur en cours de route ne laisse plus d'écritures partielles) ;
+>   l'`entrypoint` Docker ne lance l'import que si projets **et** travail
+>   humain sont à zéro, et son échec ne bloque plus le démarrage.
+> - **C10** backups : la rotation est **sortie de `BackupService::backupDb()`**
+>   et déclenchée par `abc:backup` **après** le succès de la copie distante —
+>   un échec d'upload ne supprime plus rien. `upload()` distingue
+>   `ok`/`skipped`/`failed` (fini le faux succès code 0 quand
+>   `BACKUP_UPLOAD_CMD` est vide) ; en **production**, l'absence de
+>   `BACKUP_UPLOAD_CMD` fait échouer la commande **avant** toute écriture.
+>   Rotation **par format** (`.dump` / `.sql` / `.db`) : un dump SQL de
+>   secours ne fait plus tourner les vrais dumps `pg_dump`.
+> - **C11** export deploy / fallback backup : `SqlDumpService` émet des
+>   `SELECT setval(pg_get_serial_sequence(...), COALESCE(MAX(id),1), ...)`
+>   pour chaque colonne auto-incrémentée détectée via `information_schema`
+>   (uniquement sous PostgreSQL) — après restauration, la prochaine insertion
+>   ne viole plus la contrainte d'unicité. Vérifié sur le PostgreSQL réel
+>   (9 séquences détectées, EXPLAIN valide, export réel inspecté).
+> - **M47** (bonus, même fichier) : la table `doublon_decisions` rejoint les
+>   tables dumpées par `abc:export-deploy` et le fallback de backup.
+>
+> Vérifications lot 3 : **suite PHP complète 597 tests verts** (4364
+> assertions, dont 22 nouveaux tests C8/C9/C10/C11/C13/M47), Pint OK
+> (18 fichiers), PHPStan niveau 5 OK (périmètre `app`/`config`), smoke test
+> local 200 sur `/`, `/carte`, `/verify`, `/contributions`, `/login`,
+> `/api/meta`, `abc:backup` et `abc:export-deploy` exécutés réels en dev.
+>
 > ### Lot 2 — « le travail humain n'est jamais perdu » (C4, C5, C6, C7, C14, C15, M38, M40)
 >
 > - **C4** collect et communes : `ProjetRepository::upsertProjet()` ne fait plus

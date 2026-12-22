@@ -60,8 +60,17 @@ return [
 
     /**
      * Répertoire de cache des fichiers CSV téléchargés (sous storage/app).
+     * Les fichiers y sont indexés par URL complète (empreinte) : une nouvelle
+     * révision publiée sous une nouvelle URL est réellement retéléchargée.
      */
     'cache_dir' => storage_path('app/abc/cache'),
+
+    /**
+     * Durée de validité (heures) d'un fichier en cache au-delà de laquelle il
+     * est retéléchargé : couvre une ressource mise à jour sur place, sous la
+     * même URL. 0 = jamais d'expiration (cache figé).
+     */
+    'cache_ttl_hours' => (int) env('SOURCES_CACHE_TTL_HOURS', 24),
 
     /**
      * Chemin vers la base SQLite héritée (pour abc:import-legacy).

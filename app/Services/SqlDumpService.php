@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Schema;
  * Dump SQL data-only en pur PHP (sans pg_dump, donc sans proc_open) :
  * utilisé par abc:export-deploy (import Plesk sans PostGIS) et comme
  * fallback de la sauvegarde quand l'hébergeur désactive proc_open.
- * Colonne `geom` exclue.
+ * Colonne `geom` exclue. Les séquences PostgreSQL sont réinitialisées
+ * (setval) après les INSERT d'IDs explicites, sinon la prochaine insertion
+ * après restauration entre en collision avec les IDs importés.
  */
 class SqlDumpService
 {
@@ -32,6 +34,7 @@ class SqlDumpService
         'audit_log',
         'actualites',
         'project_exclusions',
+        'doublon_decisions',
         'geo_cache',
     ];
 
@@ -81,6 +84,8 @@ class SqlDumpService
             fwrite($handle, "\n");
         }
 
+        $this->writeSequenceResets($handle, $this->inpnTables);
+
         fwrite($handle, "COMMIT;\n");
         fclose($handle);
 
@@ -101,16 +106,90 @@ class SqlDumpService
         fwrite($handle, '-- Export portable (sans PostGIS) — '.now()->toDateTimeString()."\n");
         fwrite($handle, "SET client_encoding = 'UTF8';\nSET statement_timeout = 0;\nBEGIN;\n\n");
 
+        $tables = $tables ?? $this->tables;
+
         $counts = [];
-        foreach ($tables ?? $this->tables as $table) {
+        foreach ($tables as $table) {
             $counts[$table] = $this->dumpTable($handle, $table);
             fwrite($handle, "\n");
         }
+
+        $this->writeSequenceResets($handle, $tables);
 
         fwrite($handle, "COMMIT;\n");
         fclose($handle);
 
         return $counts;
+    }
+
+    /**
+     * Réinitialise les séquences PostgreSQL après la réinsertion d'IDs
+     * explicites : sans setval, la séquence reste à sa valeur d'origine et la
+     * prochaine insertion (inscription, contribution…) viole la contrainte
+     * d'unicité. Uniquement sous PostgreSQL — SQLite n'a pas de séquences et
+     * le fichier est de toute façon destiné à un import PostgreSQL.
+     */
+    private function writeSequenceResets($handle, array $tables): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        $serials = $this->serialColumns($tables);
+        if ($serials === []) {
+            return;
+        }
+
+        fwrite($handle, "-- Réinitialisation des séquences (IDs explicites réinsérés)\n");
+        foreach ($serials as $table => $column) {
+            fwrite($handle, $this->sequenceResetSql($table, $column).";\n");
+        }
+        fwrite($handle, "\n");
+    }
+
+    /**
+     * Colonnes auto-incrémentées (défaut nextval) des tables données.
+     *
+     * @param  array<int, string>  $tables
+     * @return array<string, string> table => colonne
+     */
+    private function serialColumns(array $tables): array
+    {
+        if ($tables === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($tables), '?'));
+        $rows = DB::select(
+            "SELECT table_name, column_name FROM information_schema.columns
+             WHERE table_schema = current_schema()
+               AND column_default LIKE 'nextval%'
+               AND table_name IN ({$placeholders})",
+            array_values($tables),
+        );
+
+        $map = [];
+        foreach ($rows as $r) {
+            $map[$r->table_name] = $r->column_name;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Relevé setval : table vide → prochain ID = 1 (is_called = false) ;
+     * table remplie → prochain ID = max+1.
+     */
+    public function sequenceResetSql(string $table, string $column): string
+    {
+        return sprintf(
+            'SELECT setval(pg_get_serial_sequence(\'%s\', \'%s\'), COALESCE(MAX("%s"), 1), MAX("%s") IS NOT NULL) FROM "%s"',
+            $table,
+            $column,
+            $column,
+            $column,
+            $table,
+        );
     }
 
     private function dumpTable($handle, string $table): int

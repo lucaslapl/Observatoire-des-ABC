@@ -10,6 +10,7 @@ use App\Models\Projet;
 use App\Models\Verification;
 use App\Services\CollectService;
 use App\Services\ContributionService;
+use App\Services\DownloadService;
 use App\Services\ProjetRepository;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use RuntimeException;
@@ -37,6 +38,15 @@ class CollectServiceTest extends TestCase
         array_map('unlink', glob($this->cacheDir.'/*') ?: []);
         rmdir($this->cacheDir);
         parent::tearDown();
+    }
+
+    /**
+     * Chemin du fixture de cache pour une source : même clé que
+     * DownloadService (URL pinnée + empreinte de l'URL).
+     */
+    private function fixtureCache(string $cleSource): string
+    {
+        return app(DownloadService::class)->cachePath(config("abc.sources.{$cleSource}"), $cleSource);
     }
 
     public function test_sync_delete_removes_stale_projects_without_human_work(): void
@@ -186,7 +196,7 @@ class CollectServiceTest extends TestCase
         // (sinon la suppression ciblée les effacerait).
         $dir = config('abc.cache_dir');
         @mkdir($dir, 0777, true);
-        file_put_contents($dir.'/abcexport',
+        file_put_contents($this->fixtureCache('wayback'),
             "nom,structure_porteuse,type_de_structure_porteuse,annee_debut,avancement,ami_ofb,ressource_documentaire,code_commune,commune\n".
             "ABC Historique,Mairie de Test,Collectivité,2019,,Oui,https://ex.fr,54395,Nancy\n"
         );

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Financement;
 use App\Models\Projet;
 use App\Services\CollectService;
+use App\Services\DownloadService;
 use App\Services\ProjectIdService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Http;
@@ -45,6 +46,16 @@ class CollectIntegrationTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * Chemin du fixture de cache pour une source : même clé que
+     * DownloadService (URL pinnée + empreinte de l'URL), la résolution
+     * automatique étant désactivée dans ces tests.
+     */
+    private function fixtureCache(string $cleSource): string
+    {
+        return app(DownloadService::class)->cachePath(config("abc.sources.{$cleSource}"), $cleSource);
+    }
+
     // ------------------------------------------------------------------
     // Fixtures : copies locales des CSV des 3 sources
     // ------------------------------------------------------------------
@@ -59,11 +70,11 @@ class CollectIntegrationTest extends TestCase
             "4;13001;Bourg-Edition;;CC Bourg;13;Bouches-du-Rhône;13;;;;;ABC de Bourg (édition n°1);Bourg;Commune;2010;Fini\n".
             $registreExtra;
 
-        file_put_contents($this->cacheDir.'/atlas-biodiversite.csv', $registre);
+        file_put_contents($this->fixtureCache('datagouv'), $registre);
 
         // Wayback : un projet déjà couvert par le registre (snapshot
         // historique) + un projet connu des seules archives 2022.
-        file_put_contents($this->cacheDir.'/abcexport',
+        file_put_contents($this->fixtureCache('wayback'),
             "identifiant_technique,nom,structure_porteuse,type_de_structure_porteuse,commune,code_commune,annee_debut,ami_ofb,avancement,ressource_documentaire\n".
             "c1,\"ABC de Village-Un\",Village-Un,Collectivité,Village-Un,11001,2020,Vrai,En cours de réalisation,https://ex.fr/1\n".
             "c2,\"ABC Historique\",Mairie d'Antan,Collectivité,Antan,14001,2019,Non,Inconnu,https://ex.fr/2\n"
@@ -73,10 +84,10 @@ class CollectIntegrationTest extends TestCase
         // rattachable à un projet connu par nom normalisé (financement),
         // une nouvelle (worklist).
         $fvHeader = "numero_ej,nom_du_projet,nom_fournisseur,montant_engage,numero_ds,source\n";
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2024-export.csv',
+        file_put_contents($this->fixtureCache('fondsvert2024'),
             $fvHeader."1,\"ABC de Village-Deux\",\"Village-Deux\",80000.00,11300001,FV\n"
         );
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2025-export.csv.csv',
+        file_put_contents($this->fixtureCache('fondsvert2025'),
             $fvHeader."2,\"ABC du Nouveau Financement\",\"COMMUNE DE NOUVEAU\",50000.00,11300002,FV\n"
         );
     }
@@ -147,7 +158,7 @@ class CollectIntegrationTest extends TestCase
             "3;12001;Village-Deux;;CC Village;12;Aveyron;12;;;;;ABC de Village-Deux;Village-Deux;Commune;2021;En cours de réalisation\n".
             "4;13001;Bourg-Edition;;CC Bourg;13;Bouches-du-Rhône;13;;;;;ABC de Bourg (édition n°1);Bourg;Commune;2010;Fini\n".
             "5;11003;Village-Un-3;;CC Village;11;Aude;11;;;;;ABC de Village-Un;Village-Un;Commune;2024;En phase de lancement\n";
-        file_put_contents($this->cacheDir.'/atlas-biodiversite.csv', $registrePiege);
+        file_put_contents($this->fixtureCache('datagouv'), $registrePiege);
 
         try {
             $this->collecter();

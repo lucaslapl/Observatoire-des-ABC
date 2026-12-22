@@ -9,6 +9,8 @@ use App\Models\ProjectAlias;
 use App\Models\Projet;
 use App\Models\Verification;
 use App\Services\CsvReaderService;
+use App\Services\DataGouvResolver;
+use App\Services\DownloadService;
 use App\Services\ProjectIdService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -469,7 +471,11 @@ class DataFixCommand extends Command
      */
     private function lireRegistre(CsvReaderService $csv): array
     {
-        $fichier = config('abc.cache_dir').'/atlas-biodiversite.csv';
+        // Retrouve le registre via la même clé de cache que le collect (URL
+        // résolue + empreinte de l'URL) : le nom de fichier seul ne suffit
+        // plus depuis que le cache est indexé par URL complète.
+        $url = app(DataGouvResolver::class)->resolve('datagouv');
+        $fichier = app(DownloadService::class)->cachePath($url, 'registre ABC (data.gouv)');
         if (! is_file($fichier)) {
             $this->warn('Registre OFB absent du cache : recherche d\'année correcte désactivée.');
 

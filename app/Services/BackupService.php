@@ -5,10 +5,19 @@ namespace App\Services;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Sauvegarde de la base avec rotation (port de src/backup.ts).
+ * Sauvegarde de la base (port de src/backup.ts).
+ *
+ * La rotation n'est PAS faite ici : elle est déclenchée par abc:backup
+ * uniquement après le succès de la copie distante, pour qu'un échec
+ * d'upload ne supprime jamais la plus ancienne copie encore valide.
+ * La rotation est par format : un dump SQL de secours (pg_dump indisponible
+ * un jour) ne fait pas tourner les vrais dumps pg_dump, et inversement.
  */
 class BackupService
 {
+    /**
+     * @return array{path: string, format: string} format = dump|sql|db
+     */
     public function backupDb(): array
     {
         $dir = storage_path('app/abc/backups');
@@ -25,6 +34,9 @@ class BackupService
         return $this->backupPostgres($dir);
     }
 
+    /**
+     * @return array{path: string, format: string}
+     */
     private function backupPostgres(string $dir): array
     {
         // Hébergement mutualisé : proc_open est souvent désactivé dans le PHP
@@ -87,24 +99,22 @@ class BackupService
             file_put_contents($path, $out);
         }
 
-        $kept = $this->rotate($dir);
-
-        return ['path' => $path, 'kept' => $kept];
+        return ['path' => $path, 'format' => 'dump'];
     }
 
     /**
      * Sauvegarde sans pg_dump (proc_open désactivé) : dump SQL data-only.
+     * Format distinct (.sql) : la rotation par format préserve les vrais
+     * dumps pg_dump des jours où ce fallback a dû être utilisé.
      *
-     * @return array{path: string, kept: int, format: string}
+     * @return array{path: string, format: string}
      */
     private function backupSqlDump(string $dir): array
     {
         $path = $dir.'/abc-'.date('Y-m-d-H-i-s').'.sql';
         app(SqlDumpService::class)->dump($path);
 
-        $kept = $this->rotate($dir);
-
-        return ['path' => $path, 'kept' => $kept, 'format' => 'sql'];
+        return ['path' => $path, 'format' => 'sql'];
     }
 
     /**
@@ -131,21 +141,32 @@ class BackupService
         return [$rc, trim($stdout).($stderr !== '' ? "\n".trim($stderr) : '')];
     }
 
+    /**
+     * @return array{path: string, format: string}
+     */
     private function backupSqlite(string $dir): array
     {
         $path = $dir.'/abc-'.date('Y-m-d-H-i-s').'.db';
         $src = config('database.connections.sqlite.database');
         copy($src, $path);
 
-        $kept = $this->rotate($dir);
-
-        return ['path' => $path, 'kept' => $kept];
+        return ['path' => $path, 'format' => 'db'];
     }
 
-    public function rotate(string $dir): int
+    /**
+     * Rotation des sauvegardes d'un répertoire, par format : seuls les
+     * fichiers du format donné (dump, sql ou db) sont comptés et supprimés.
+     * Sans format, tous les formats sont rotationnés ensemble (compat).
+     */
+    public function rotate(string $dir, ?string $format = null): int
     {
         $retention = (int) config('abc.backup_retention');
-        $files = glob($dir.'/abc-*.{dump,db,sql}', GLOB_BRACE) ?: [];
+        $extensions = $format !== null ? [$format] : ['dump', 'db', 'sql'];
+
+        $files = [];
+        foreach ($extensions as $ext) {
+            $files = array_merge($files, glob($dir.'/abc-*.'.$ext) ?: []);
+        }
         sort($files);
         $toDelete = array_slice($files, 0, max(0, count($files) - $retention));
         foreach ($toDelete as $f) {
@@ -159,15 +180,19 @@ class BackupService
      * Copie distante du dump (BACKUP_UPLOAD_CMD, `{file}` remplacé).
      * Un dump resté sur le même disque que la base n'est pas une sauvegarde.
      *
-     * @return array{0: int, 1: string} [code de sortie, sortie]
+     * @return array{status: 'ok'|'skipped'|'failed', output: string}
+     *                                                                skipped = aucune commande configurée (à ne pas confondre
+     *                                                                avec un succès : l'appelant décide, notamment en prod).
      */
     public function upload(string $path): array
     {
-        $cmd = (string) config('abc.backup_upload_cmd');
+        $cmd = trim((string) config('abc.backup_upload_cmd'));
         if ($cmd === '') {
-            return [0, ''];
+            return ['status' => 'skipped', 'output' => ''];
         }
 
-        return $this->run(str_replace('{file}', escapeshellarg($path), $cmd));
+        [$rc, $out] = $this->run(str_replace('{file}', escapeshellarg($path), $cmd));
+
+        return ['status' => $rc === 0 ? 'ok' : 'failed', 'output' => $out];
     }
 }

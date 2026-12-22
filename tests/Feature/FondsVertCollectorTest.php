@@ -10,6 +10,7 @@ use App\Models\ProjectAlias;
 use App\Models\Projet;
 use App\Models\Verification;
 use App\Services\CollectService;
+use App\Services\DownloadService;
 use App\Services\ProjectIdService;
 use App\Services\ProjetRepository;
 use App\Services\VerificationService;
@@ -39,7 +40,7 @@ class FondsVertCollectorTest extends TestCase
 
         // Fichier 2024 vide de candidats ABC (une ligne non-ABC, assez longue
         // pour la garde anti-HTML de DownloadService).
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2024-export.csv',
+        file_put_contents($this->fixtureCache('fondsvert2024'),
             "nom_du_projet,resume_du_projet,montant_engage,numero_dossier_ds,raison_sociale_beneficiaire,demarche\n".
             "\"Renaturation du parking\",\"Un projet de voirie sans rapport avec les atlas, mentionné ici pour remplir le fichier de test avec suffisamment d'octets et vérifier la robustesse du lecteur CSV.\",120000.00,111,OFS TEST,Renaturation\n"
         );
@@ -52,9 +53,19 @@ class FondsVertCollectorTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * Chemin du fixture de cache pour une source : même clé que
+     * DownloadService (URL pinnée + empreinte de l'URL), la résolution
+     * automatique étant désactivée dans ces tests.
+     */
+    private function fixtureCache(string $cleSource): string
+    {
+        return app(DownloadService::class)->cachePath(config("abc.sources.{$cleSource}"), $cleSource);
+    }
+
     private function ligneFv2025(string $nom, string $benef, string $dossier, string $montant = '150000.00'): void
     {
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2025-export.csv.csv',
+        file_put_contents($this->fixtureCache('fondsvert2025'),
             "nom_du_projet,resume_du_projet,montant_engage,numero_dossier_ds,raison_sociale_beneficiaire,demarche\n".
             "\"{$nom}\",\"L'atlas de la biodiversité communale de la collectivité est financé par le Fonds vert.\",{$montant},{$dossier},\"{$benef}\",Biodiversité\n"
         );
@@ -216,7 +227,7 @@ class FondsVertCollectorTest extends TestCase
         $nfc = 'Atlas de la biodiversité communale de Fondvert';
         $nfd = \Normalizer::normalize($nfc, \Normalizer::FORM_D);
 
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2025-export.csv.csv',
+        file_put_contents($this->fixtureCache('fondsvert2025'),
             "nom_du_projet,resume_du_projet,montant_engage,numero_dossier_ds,raison_sociale_beneficiaire,demarche\n".
             "\"{$nfc}\",\"Un atlas de la biodiversité communale financé par le Fonds vert, décrit en UTF-8 composé pour le test.\",100000.00,11314748,\"COMMUNE DE FONDVERT\",Biodiversité\n".
             "\"{$nfd}\",\"Un atlas de la biodiversité communale financé par le Fonds vert, décrit en UTF-8 décomposé pour le test.\",100000.00,11314749,\"COMMUNE DE FONDVERT\",Biodiversité\n"
@@ -358,7 +369,7 @@ class FondsVertCollectorTest extends TestCase
             'note_auto' => $note."\n".$note,
         ]);
 
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2025-export.csv.csv',
+        file_put_contents($this->fixtureCache('fondsvert2025'),
             "nom_du_projet,resume_du_projet,montant_engage,numero_dossier_ds,raison_sociale_beneficiaire,demarche\n".
             "\"Renaturation du parking\",\"Un projet de voirie sans rapport avec les atlas, mentionné ici pour remplir le fichier de test avec suffisamment d'octets et vérifier la robustesse du lecteur CSV.\",120000.00,113,OFS TEST,Renaturation\n"
         );
@@ -387,7 +398,7 @@ class FondsVertCollectorTest extends TestCase
             'note_auto' => $note."\n".$note,
         ]);
 
-        file_put_contents($this->cacheDir.'/fonds-vert-p113-2025-export.csv.csv',
+        file_put_contents($this->fixtureCache('fondsvert2025'),
             "nom_du_projet,resume_du_projet,montant_engage,numero_dossier_ds,raison_sociale_beneficiaire,demarche\n".
             "\"Renaturation du parking\",\"Un projet de voirie sans rapport avec les atlas, mentionné ici pour remplir le fichier de test avec suffisamment d'octets et vérifier la robustesse du lecteur CSV.\",120000.00,112,OFS TEST,Renaturation\n"
         );

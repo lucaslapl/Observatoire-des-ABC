@@ -7,6 +7,7 @@ use App\Models\Commune;
 use App\Models\ProjectAlias;
 use App\Models\Projet;
 use App\Models\Verification;
+use App\Services\DownloadService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -33,6 +34,9 @@ class DataFixCommandTest extends TestCase
         $this->cacheDir = sys_get_temp_dir().'/abc-datafix-test-'.uniqid();
         mkdir($this->cacheDir, 0777, true);
         config(['abc.cache_dir' => $this->cacheDir]);
+        // Pas de résolution data.gouv réseau dans ces tests : abc:data-fix
+        // retrouve le registre via l'URL pinnée (repli documenté du resolver).
+        config(['abc.auto_resolve_sources' => false]);
     }
 
     protected function tearDown(): void
@@ -249,7 +253,9 @@ class DataFixCommandTest extends TestCase
 
     /**
      * Écrit un petit registre OFB dans le cache (fichier attendu par
-     * abc:data-fix pour chercher les années correctes).
+     * abc:data-fix pour chercher les années correctes), sous la même clé de
+     * cache que la commande : URL pinnée + empreinte (résolution automatique
+     * désactivée dans ces tests).
      *
      * @param  array<int, array<string, string>>  $lignes
      */
@@ -261,6 +267,7 @@ class DataFixCommandTest extends TestCase
         foreach ($lignes as $l) {
             $contenu .= $l['nom'].';'.$l['annee_debut']."\n";
         }
-        file_put_contents($dir.'/atlas-biodiversite.csv', $contenu);
+        $fichier = app(DownloadService::class)->cachePath(config('abc.sources.datagouv'), 'registre ABC (data.gouv)');
+        file_put_contents($fichier, $contenu);
     }
 }
