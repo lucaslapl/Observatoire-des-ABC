@@ -44,7 +44,7 @@ class GeocodeService
             }
         }
 
-        $this->fetchParallel($toFetch);
+        $stats = $this->fetchParallel($toFetch);
 
         // Préchauffage des contours (mini-carte des fiches) : uniquement
         // les codes dont le contour manque partent en requête (pool de 12),
@@ -77,6 +77,10 @@ class GeocodeService
             'fetched' => count($toFetch),
             'updated' => $updated,
             'contours' => $contours,
+            // C12 : erreurs transitoires (429/5xx/réseau) — rien n'a été
+            // écrit pour ces codes, ils seront retentés au prochain passage.
+            'echecs' => $stats['echecs'],
+            'inconnus' => $stats['inconnus'],
         ];
     }
 
@@ -142,9 +146,17 @@ class GeocodeService
 
     /**
      * Récupération avec un pool de 12 workers (équivalent de CONCURRENCY = 12).
+     *
+     * C12 : la sentinelle lon=0/lat=0 n'est écrite que pour une VRAIE 404
+     * (code inconnu de l'API). Toute erreur transitoire (429, 5xx, réseau)
+     * n'écrit RIEN : un marquage 0/0 blacklisterait le code à tort et le
+     * filtre de nouvelle tentative ne le retenterait plus jamais.
+     *
+     * @return array{ok: int, inconnus: int, echecs: int}
      */
-    private function fetchParallel(array $codes): void
+    private function fetchParallel(array $codes): array
     {
+        $stats = ['ok' => 0, 'inconnus' => 0, 'echecs' => 0];
         $chunks = array_chunk($codes, 12);
         foreach ($chunks as $chunk) {
             $responses = Http::pool(fn ($pool) => array_map(
@@ -160,6 +172,8 @@ class GeocodeService
                 // place de la réponse. On n'écrit rien — un marquage lon=0/lat=0
                 // blacklisterait le code à tort, le prochain passage retentera.
                 if ($res instanceof \Throwable) {
+                    $stats['echecs']++;
+
                     continue;
                 }
                 if ($res && $res->successful()) {
@@ -183,13 +197,23 @@ class GeocodeService
                         ['code_geographique' => $code],
                         $updates,
                     );
-                } else {
+                    $stats['ok']++;
+                } elseif ($res && $res->status() === 404) {
+                    // Code réellement inconnu de l'API : sentinelle 0/0
+                    // assumée (ce code ne sera pas retenté).
                     GeoCache::updateOrCreate(
                         ['code_geographique' => $code],
                         ['lon' => 0, 'lat' => 0],
                     );
+                    $stats['inconnus']++;
+                } else {
+                    // 429 / 5xx / toute autre erreur transitoire : on n'écrit
+                    // RIEN, le code sera retenté au prochain passage (C12).
+                    $stats['echecs']++;
                 }
             }
         }
+
+        return $stats;
     }
 }

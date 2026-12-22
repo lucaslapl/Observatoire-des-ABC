@@ -8,6 +8,7 @@ use App\Services\ContributionAnonymeService;
 use App\Services\ContributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -20,15 +21,16 @@ use Illuminate\Validation\ValidationException;
  * inchangé.
  *
  * Anti-spam sans service tiers : plafond 20 propositions / 7 jours par
- * IP hashée, honeypot, temps de remplissage minimal, captcha maison
- * (somme signée HMAC), contrôle de la source, limites de longueur,
+ * IP hashée, honeypot, temps de remplissage minimal, défi anti-spam à
+ * usage unique stocké côté serveur (M1 : la réponse n'est plus déductible
+ * de la réponse HTTP), contrôle de la source, limites de longueur,
  * throttling applicatif (limiter « contributions-anonymes »).
  */
 class ContributionAnonymeController extends Controller
 {
     /**
-     * Défi captcha maison (somme de deux chiffres), signé et borné dans
-     * le temps : aucune donnée collectée, aucun service tiers.
+     * Défi anti-spam : question dont la réponse n'est pas déductible de la
+     * réponse HTTP, stockée côté serveur sous un jeton à usage unique.
      */
     public function challenge(ContributionAnonymeService $service): JsonResponse
     {
@@ -81,13 +83,10 @@ class ContributionAnonymeController extends Controller
             'compris_moderation' => ['accepted'],
             'accepte_licence' => ['accepted'],
             // Anti-spam : horodatage de chargement du formulaire et
-            // captcha maison.
+            // défi à usage unique (jeton serveur + réponse textuelle).
             '_ts' => ['required', 'integer'],
-            'captcha_a' => ['required', 'integer'],
-            'captcha_b' => ['required', 'integer'],
-            'captcha_expire' => ['required', 'integer'],
-            'captcha_sig' => ['required', 'string'],
-            'captcha_reponse' => ['required', 'integer'],
+            'captcha_token' => ['required', 'string', 'max:100'],
+            'captcha_reponse' => ['required', 'string', 'max:100'],
         ]);
 
         if (! Projet::whereKey($validated['projet_id'])->exists()) {
@@ -103,14 +102,11 @@ class ContributionAnonymeController extends Controller
             ]);
         }
 
-        // Captcha maison : signature HMAC valide, défi non expiré,
-        // somme exacte.
+        // Défi anti-spam : jeton serveur connu, non expiré, à usage unique,
+        // réponse normalisée acceptée (M1).
         if (! $service->captchaValide(
-            (int) $validated['captcha_a'],
-            (int) $validated['captcha_b'],
-            (int) $validated['captcha_expire'],
-            (string) $validated['captcha_sig'],
-            (int) $validated['captcha_reponse'],
+            (string) $validated['captcha_token'],
+            (string) $validated['captcha_reponse'],
         )) {
             throw ValidationException::withMessages([
                 'captcha_reponse' => ['Réponse anti-spam incorrecte ou expirée : réessayez.'],
@@ -173,7 +169,16 @@ class ContributionAnonymeController extends Controller
             $request->userAgent(),
         );
 
-        $service->notifierModerateurs($contribution);
+        try {
+            $service->notifierModerateurs($contribution);
+        } catch (\Throwable $e) {
+            // M2 : la proposition est DÉJÀ enregistrée (transaction
+            // committée dans proposer()). Une panne SMTP ne doit pas
+            // renvoyer une 500 au visiteur — qui réessaierait et créerait
+            // des doublons. On journalise et on rend quand même le 201
+            // avec la référence et le lien de suivi.
+            Log::error('Notification des modérateurs en échec pour la proposition '.$contribution->reference.' : '.$e->getMessage());
+        }
 
         return response()->json([
             'ok' => true,

@@ -20,6 +20,17 @@ class GeocodeCommand extends Command
         $anom = $anomalies->computeAnomalies();
         $this->line("Anomalies détectées : {$anom} commune(s)");
 
+        // C12 : des erreurs transitoires (429/5xx/réseau) ont empêché de
+        // géocoder certains codes — rien n'a été écrit pour eux (pas de
+        // blacklistage 0/0 à tort), ils seront retentés au prochain passage.
+        // On signale l'incomplétude par un code d'échec plutôt qu'un succès
+        // silencieux.
+        if ($g['echecs'] > 0) {
+            $this->warn("{$g['echecs']} code(s) non géocodé(s) (erreur transitoire de geo.api.gouv.fr) — retentés au prochain passage.");
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
     }
 }

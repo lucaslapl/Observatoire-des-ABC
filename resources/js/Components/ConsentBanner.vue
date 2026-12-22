@@ -1,12 +1,11 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import { CONSENT_REOPEN_EVENT, CONSENT_STORAGE_KEY, isSensitivePath } from '../utils/consent';
+import { CONSENT_REOPEN_EVENT, CONSENT_STORAGE_KEY, loadMatomoOnce, matomoEstCharge } from '../utils/consent';
 
 const page = usePage();
 const tracking = page.props.site?.tracking || {};
 const open = ref(false);
-let matomoLoaded = false;
 
 function showIfNeeded() {
     if (!hasTracking() || localStorage.getItem(CONSENT_STORAGE_KEY)) {
@@ -25,8 +24,8 @@ function choose(ok) {
     }
     localStorage.setItem(CONSENT_STORAGE_KEY, ok ? 'accepted' : 'refused');
     if (ok) {
-        loadMatomo();
-    } else if (matomoLoaded && window._paq) {
+        loadMatomoOnce(tracking);
+    } else if (matomoEstCharge() && window._paq) {
         // Arrête la mesure pour le reste de la session ; le refus mémorisé
         // empêche le chargement du traceur aux visites suivantes.
         window._paq.push(['optOut']);
@@ -34,30 +33,12 @@ function choose(ok) {
     open.value = false;
 }
 
-function loadMatomo() {
-    // Pages à secret dans l'URL (jeton de suivi, liens signés, reset de mot
-    // de passe) : ne jamais y charger le traceur, l'URL serait enregistrée.
-    if (matomoLoaded || !tracking.matomo_url || !tracking.matomo_site_id || isSensitivePath(window.location.pathname)) {
-        return;
-    }
-    matomoLoaded = true;
-    const url = tracking.matomo_url.replace(/\/$/, '');
-    window._paq = window._paq || [];
-    window._paq.push(['setTrackerUrl', url + '/matomo.php']);
-    window._paq.push(['setSiteId', String(tracking.matomo_site_id)]);
-    window._paq.push(['trackPageView']);
-    window._paq.push(['enableLinkTracking']);
-    const s = document.createElement('script');
-    s.async = true; s.defer = true;
-    s.src = url + '/matomo.js';
-    document.head.appendChild(s);
-}
-
 onMounted(() => {
     // Mesure d'audience anonyme exemptée de consentement (RGPD) : chargée
-    // par défaut, sauf refus explicite.
+    // par défaut, sauf refus explicite. Singleton (M4) : un remontage du
+    // composant en navigation SPA ne recharge rien.
     if (localStorage.getItem(CONSENT_STORAGE_KEY) !== 'refused') {
-        loadMatomo();
+        loadMatomoOnce(tracking);
     }
     showIfNeeded();
     document.addEventListener('DOMContentLoaded', showIfNeeded);

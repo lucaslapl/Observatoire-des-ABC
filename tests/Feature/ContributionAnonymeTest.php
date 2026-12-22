@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\ContributionAnonymeService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -53,7 +54,7 @@ class ContributionAnonymeTest extends TestCase
         $this->admin->assignRole('admin');
     }
 
-    /** Corps complet d'une proposition anonyme valide (captcha résolu). */
+    /** Corps complet d'une proposition anonyme valide (défi anti-spam résolu). */
     private function corpsAnonyme(array $surcharge = []): array
     {
         $challenge = $this->getJson('/api/contributions-anonymes/challenge')->json();
@@ -67,12 +68,22 @@ class ContributionAnonymeTest extends TestCase
             'accepte_licence' => true,
             'site_web' => '',
             '_ts' => now()->getTimestampMs() - 5000,
-            'captcha_a' => $challenge['a'],
-            'captcha_b' => $challenge['b'],
-            'captcha_expire' => $challenge['expire'],
-            'captcha_sig' => $challenge['sig'],
-            'captcha_reponse' => $challenge['a'] + $challenge['b'],
+            'captcha_token' => $challenge['token'],
+            'captcha_reponse' => $this->reponseCaptcha($challenge['token']),
         ], $surcharge);
+    }
+
+    /**
+     * Réponse attendue du défi, lue dans le stockage serveur (M1 : le défi
+     * n'est plus résolu côté client à partir d'opérandes exposés — le test
+     * joue ici le rôle du serveur).
+     */
+    private function reponseCaptcha(string $token): string
+    {
+        $defi = Cache::get('abc:captcha:'.$token);
+        $this->assertIsArray($defi, 'Défi anti-spam absent du stockage serveur');
+
+        return $defi['reponses'][0];
     }
 
     private function postAnonyme(array $surcharge = [])
@@ -210,6 +221,15 @@ class ContributionAnonymeTest extends TestCase
             ['dates incorrectes', 'source insuffisante, incorrecte ou peu fiable'],
             $props['raisons'],
         );
+
+        // M3 (arbitrage) : la note libre du modérateur reste INTERNE dans
+        // la liste publique…
+        $this->assertNull($props['note_refus']);
+
+        // …mais le porteur du jeton de suivi la voit sur SA proposition.
+        $suivi = $this->get('/contributions/suivi/'.$contribution->tracking_token);
+        $suivi->assertOk();
+        $this->assertSame('Merci de préciser la source.', $this->props($suivi)['contribution']['note_refus']);
     }
 
     // -----------------------------------------------------------------
@@ -313,20 +333,43 @@ class ContributionAnonymeTest extends TestCase
 
     public function test_captcha_faux_rejete(): void
     {
+        Mail::fake();
+
         $challenge = $this->getJson('/api/contributions-anonymes/challenge')->json();
         $this->postAnonyme([
-            'captcha_a' => $challenge['a'],
-            'captcha_b' => $challenge['b'],
-            'captcha_expire' => $challenge['expire'],
-            'captcha_sig' => $challenge['sig'],
-            'captcha_reponse' => $challenge['a'] + $challenge['b'] + 1,
+            'captcha_token' => $challenge['token'],
+            'captcha_reponse' => 'réponse évidemment fausse',
         ])->assertStatus(422)->assertJsonValidationErrors('captcha_reponse');
+
+        // Usage unique (M1) : le même jeton rejoué est refusé, même avec la
+        // bonne réponse.
+        $corps = $this->corpsAnonyme();
+        $this->postJson('/api/contributions-anonymes', $corps)->assertStatus(201);
+        $this->postJson('/api/contributions-anonymes', $corps)
+            ->assertStatus(422)->assertJsonValidationErrors('captcha_reponse');
 
         // Défi expiré : refusé aussi (10 minutes de validité).
         $expire = $this->corpsAnonyme();
         $this->travel(11)->minutes();
         $this->postJson('/api/contributions-anonymes', $expire)
             ->assertStatus(422)->assertJsonValidationErrors('captcha_reponse');
+    }
+
+    public function test_erreur_smtp_apres_commit_ne_casse_pas_la_soumission(): void
+    {
+        // M2 : la proposition est committée AVANT l'envoi des notifications —
+        // une panne SMTP ne doit pas renvoyer une 500 au visiteur, qui
+        // réessaierait et créerait des doublons. On rend quand même le 201
+        // avec référence et lien de suivi.
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP indisponible simulé'));
+
+        $response = $this->postAnonyme();
+
+        $response->assertStatus(201)
+            ->assertJson(['ok' => true])
+            ->assertJsonStructure(['reference', 'suivi']);
+        $this->assertSame(1, Contribution::count());
+        $this->assertSame('en_attente', Contribution::first()->statut);
     }
 
     // -----------------------------------------------------------------

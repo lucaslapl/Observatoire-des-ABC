@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Projet;
 use App\Models\User;
+use App\Models\Verification;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -69,5 +70,41 @@ class VerifyPageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user.roles.0', 'admin'));
+    }
+
+    public function test_note_auto_interne_n_est_pas_exposee_aux_visiteurs(): void
+    {
+        // M3 : note_auto est une note INTERNE du collect (« Doublon
+        // suspect », « année absente du registre »…) — le modèle Verification
+        // la désigne « jamais affichée publiquement ».
+        Verification::create([
+            'projet_id' => 'abc-verify-x',
+            'etat' => 'a_verifier',
+            'note_auto' => 'Doublon suspect : note interne',
+        ]);
+
+        // Visiteur anonyme : la clé ne voyage même pas dans les props.
+        $this->get('/verify')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->missing('projets.0.note_auto'));
+
+        // Contributeur vérifié : idem.
+        $contributeur = User::factory()->create();
+        $contributeur->assignRole('contributeur');
+        $this->actingAs($contributeur)->get('/verify')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->missing('projets.0.note_auto'));
+
+        // Admin et modérateur : la note reste disponible pour le travail.
+        foreach (['admin', 'moderateur'] as $role) {
+            $user = User::factory()->create();
+            $user->assignRole($role);
+            $this->actingAs($user)->get('/verify')
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('projets.0.note_auto', 'Doublon suspect : note interne'));
+        }
     }
 }

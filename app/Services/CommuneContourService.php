@@ -115,12 +115,15 @@ class CommuneContourService
             ->whereNotNull('contour')
             ->count();
 
-        $this->contours($codes);
+        $result = $this->contours($codes);
 
         return [
             'total' => count($codes),
             'en_cache' => $enCache,
-            'fetched' => count($codes) - $enCache,
+            // C12 : contours RÉELLEMENT obtenus (le résultat de contours()
+            // fusionne cache + nouveaux) — et non le nombre de codes tentés,
+            // qui surestimait le succès en cas d'erreur transitoire.
+            'fetched' => max(0, count($result) - $enCache),
         ];
     }
 

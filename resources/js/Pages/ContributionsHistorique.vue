@@ -101,9 +101,8 @@ const lienStatut = (key) => {
                     </div>
                     <div v-if="c.raisons && c.raisons.length" class="small mt-1 text-danger">
                         <i class="bi bi-x-circle me-1" aria-hidden="true"></i>
-                        Motif du refus : {{ c.raisons.join(' ; ') }}<template v-if="c.note_refus"> — {{ c.note_refus }}</template>
+                        Motif du refus : {{ c.raisons.join(' ; ') }}
                     </div>
-                    <div v-else-if="c.note_refus" class="small mt-1 text-danger">{{ c.note_refus }}</div>
                 </div>
             </div>
 

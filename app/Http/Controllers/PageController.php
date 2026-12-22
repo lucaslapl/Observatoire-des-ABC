@@ -14,6 +14,7 @@ use App\Services\PatrimoineEcologiqueService;
 use App\Services\StatsService;
 use App\Services\VerificationService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,11 +48,27 @@ class PageController extends Controller
         ]);
     }
 
-    public function verify(): Response
+    public function verify(Request $request): Response
     {
-        return Inertia::render('Verify', $this->verifications->list(true) + [
+        $props = $this->verifications->list(true) + [
             'candidats' => $this->verifications->candidatsFondsVert(),
-        ]);
+        ];
+
+        // M3 : note_auto (notes automatiques du collect : « Doublon
+        // suspect », « année absente du registre »…) est une note INTERNE —
+        // le modèle Verification la désigne « jamais affichée publiquement ».
+        // /verify étant une worklist publique, on retire la donnée des props
+        // pour tout visiteur sans rôle admin/modérateur (le client conditionne
+        // déjà l'affichage, mais la donnée ne doit pas voyager).
+        $user = $request->user();
+        if (! $user || ! $user->hasAnyRole(['admin', 'moderateur'])) {
+            $props['projets'] = array_map(
+                fn (array $p) => array_diff_key($p, ['note_auto' => true]),
+                $props['projets'],
+            );
+        }
+
+        return Inertia::render('Verify', $props);
     }
 
     /**

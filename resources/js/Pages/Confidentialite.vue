@@ -53,7 +53,7 @@ const site = computed(() => page.props.site || {});
                 pour le seul plafond anti-spam, puis purgée automatiquement. Elle ne figure
                 jamais dans le journal d'audit, les exports, l'API ni les pages publiques.
                 Aucun email ne vous est envoyé, aucune donnée ne permet de vous identifier ou
-                de vous contacter. Un captcha maison (petite opération arithmétique) protège le
+                de vous contacter. Un défi anti-spam (question simple, à usage unique) protège le
                 formulaire, sans service tiers ni cookie supplémentaire.
             </p>
 

@@ -6,7 +6,9 @@ use App\Mail\ContributionAnonymeRecue;
 use App\Models\AuditLog;
 use App\Models\Contribution;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -81,41 +83,87 @@ class ContributionAnonymeService
     }
 
     /**
-     * Défi captcha maison (somme de deux chiffres), signé en HMAC et
-     * borné dans le temps : aucun service tiers, aucun état serveur.
+     * Questions anti-spam (M1). L'ancienne version renvoyait les deux
+     * opérandes en clair dans le JSON : un robot parsait deux entiers et
+     * calculait la somme — le HMAC n'empêchait que la falsification du
+     * défi, pas sa résolution. Désormais la réponse n'est PAS déductible
+     * de la réponse HTTP du défi, et le défi est stocké côté serveur, à
+     * usage unique, borné dans le temps. Défense en profondeur : le
+     * plafond IP, le honeypot et le temps de remplissage minimal restent
+     * les barrières principales (documenté comme tel).
      *
-     * @return array{a: int, b: int, expire: int, sig: string}
+     * @var array<int, array{question: string, reponses: array<int, string>}>
+     */
+    private const QUESTIONS = [
+        ['question' => 'Quel fleuve traverse Paris ?', 'reponses' => ['seine', 'la seine']],
+        ['question' => 'Quelle est la capitale de la France ?', 'reponses' => ['paris']],
+        ['question' => 'Dans quel océan se jette la Loire ?', 'reponses' => ['atlantique', 'océan atlantique', "l'atlantique", "l'océan atlantique"]],
+        ['question' => 'Quelle est la plus haute montagne du monde ?', 'reponses' => ['everest', "l'everest", 'mont everest']],
+        ['question' => 'De quelle couleur est le ciel par temps clair ?', 'reponses' => ['bleu']],
+        ['question' => 'Combien de continents compte la Terre ?', 'reponses' => ['sept', '7']],
+        ['question' => 'Quel animal est surnommé le roi des animaux ?', 'reponses' => ['lion', 'le lion']],
+        ['question' => 'Quelle planète est la plus proche du Soleil ?', 'reponses' => ['mercure']],
+    ];
+
+    /**
+     * Défi anti-spam (M1) : question tiré au sort, réponse stockée côté
+     * serveur sous un jeton aléatoire à usage unique. La réponse HTTP ne
+     * contient ni opérandes ni réponse calculable.
+     *
+     * @return array{token: string, question: string, expire: int}
      */
     public function challenge(): array
     {
-        $a = random_int(1, 9);
-        $b = random_int(1, 9);
+        $q = self::QUESTIONS[array_rand(self::QUESTIONS)];
+        $token = Str::random(40);
         $expire = (int) now()->getTimestamp() + self::CAPTCHA_TTL;
 
-        return [
-            'a' => $a,
-            'b' => $b,
+        Cache::put('abc:captcha:'.$token, [
+            'reponses' => array_map(fn (string $r) => self::normaliserReponse($r), $q['reponses']),
             'expire' => $expire,
-            'sig' => $this->signatureChallenge($a, $b, $expire),
+        ], self::CAPTCHA_TTL);
+
+        return [
+            'token' => $token,
+            'question' => $q['question'],
+            'expire' => $expire,
         ];
     }
 
     /**
-     * Vérifie la réponse au captcha : signature HMAC valide, défi non
-     * expiré, somme exacte.
+     * Vérifie la réponse au défi : jeton connu, non expiré, réponse
+     * normalisée dans la liste acceptée. Le défi est CONSOMMÉ quoi qu'il
+     * arrive (usage unique : impossible de rejouer le même jeton).
      */
-    public function captchaValide(int $a, int $b, int $expire, string $sig, int $reponse): bool
+    public function captchaValide(string $token, string $reponse): bool
     {
-        if ($expire < (int) now()->getTimestamp() || ! hash_equals($this->signatureChallenge($a, $b, $expire), $sig)) {
+        $cle = 'abc:captcha:'.$token;
+        $defi = Cache::get($cle);
+        Cache::forget($cle);
+
+        if (! is_array($defi) || ($defi['expire'] ?? 0) < (int) now()->getTimestamp()) {
             return false;
         }
 
-        return $reponse === $a + $b;
+        return in_array(self::normaliserReponse($reponse), $defi['reponses'], true);
     }
 
-    private function signatureChallenge(int $a, int $b, int $expire): string
+    /**
+     * Normalisation de comparaison : minuscules, espaces collapsés, accents
+     * pliés (« océan » = « ocean »).
+     */
+    private static function normaliserReponse(string $reponse): string
     {
-        return hash_hmac('sha256', "{$a}|{$b}|{$expire}", (string) config('app.key'));
+        $r = mb_strtolower(trim($reponse));
+        $r = strtr($r, [
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+            'à' => 'a', 'â' => 'a', 'ä' => 'a',
+            'ç' => 'c', 'î' => 'i', 'ï' => 'i',
+            'ô' => 'o', 'ö' => 'o', 'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+            'œ' => 'oe', 'æ' => 'ae',
+        ]);
+
+        return (string) preg_replace('/\s+/', ' ', $r);
     }
 
     /**
@@ -222,7 +270,14 @@ class ContributionAnonymeService
     public function notifierModerateurs(Contribution $contribution): void
     {
         foreach ($this->moderateursActifs() as $user) {
-            Mail::to($user->email)->send(new ContributionAnonymeRecue($contribution, $user));
+            try {
+                Mail::to($user->email)->send(new ContributionAnonymeRecue($contribution, $user));
+            } catch (\Throwable $e) {
+                // M2 : un destinataire en échec (SMTP indisponible, adresse
+                // refusée…) ne bloque pas les autres — et surtout ne fait
+                // pas échouer la soumission, déjà committée.
+                Log::error("Échec d'envoi de la notification à {$user->email} (proposition {$contribution->reference}) : ".$e->getMessage());
+            }
         }
     }
 

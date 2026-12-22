@@ -69,6 +69,62 @@
 > (avertissement visible dans la sortie ET dans `storage/logs/laravel.log`),
 > nouveau `SchedulerVisibilityTest`.
 >
+> ### Lot 4 — données & anti-spam (C12, C16, C17, M1, M2, M3, M4)
+>
+> - **C12** géocodage : la sentinelle lon=0/lat=0 n'est écrite que sur une
+>   VRAIE 404 (code inconnu de l'API). Les erreurs transitoires (429, 5xx,
+>   réseau) n'écrivent plus rien : le code est retenté au prochain passage
+>   au lieu d'être blacklisté durablement. Compteurs ok/inconnus/echecs
+>   remontés ; `abc:geocode` retourne FAILURE si des erreurs transitoires
+>   ont eu lieu (simple avertissement dans `abc:collect`) ; le compteur
+>   « fetched » des contours compte les contours réellement obtenus (plus
+>   les codes tentés).
+> - **C16** parseur CSV de repli réécrit en une passe sur le texte : un
+>   guillemet n'ouvre un champ quoté qu'EN DÉBUT DE CHAMP (l'apostrophe de
+>   « L'Arbre » n'ouvre plus rien), les champs quotés multi-lignes sont
+>   assemblés, et au-delà de 50 % de lignes ignorées (TAUX_IGNORE_MAX) le
+>   fichier est REFUSÉ (RuntimeException) plutôt que d'ingérer
+>   silencieusement un fichier à moitié vide — qui aurait provoqué des
+>   suppressions « stale » en cascade au collect.
+> - **C17** import INPN : garde-fou d'environnement (refusé hors
+>   local/development/testing sans `--force`), prévalidation de TOUS les
+>   fichiers requis avant toute écriture (`fichiersManquants`), chaque
+>   source importée dans UNE transaction (erreur en cours de route =
+>   rollback complet, tables préservées), et version enregistrée APRÈS la
+>   jointure spatiale pour les aires.
+> - **M1** anti-spam : fini le captcha « somme de deux chiffres » dont les
+>   opérandes fuyaient dans le JSON (résolvable par un robot en parsant
+>   deux entiers — le HMAC n'empêchait que la falsification). Nouveau
+>   défi : question dont la réponse n'est pas déductible de la réponse
+>   HTTP, stockée côté serveur sous un jeton aléatoire à USAGE UNIQUE,
+>   borné dans le temps, réponse normalisée (casse/accents/espaces). Le
+>   plafond IP, le honeypot et le temps de remplissage minimal restent les
+>   barrières principales (documenté comme tel).
+> - **M2** erreur SMTP après commit : notification des modérateurs en
+>   try/catch par destinataire (service) + filet dans le contrôleur — le
+>   visiteur reçoit quand même son 201 avec référence et lien de suivi au
+>   lieu d'une 500 qui l'incitait à réessayer (doublons). Erreurs
+>   journalisées (Log::error).
+> - **M3** notes internes hors props publiques : `note_admin` n'est plus
+>   envoyée dans l'historique public (visible uniquement dans le panneau
+>   admin) ; `note_auto` est retirée des props de /verify pour tout
+>   visiteur sans rôle admin/modérateur. **Arbitrage utilisateur** : la
+>   note libre du modérateur reste **visible sur la page de suivi à
+>   jeton** (le porteur du jeton = l'auteur de la proposition voit la note
+>   sur SA proposition ; la liste publique, elle, ne l'expose pas).
+> - **M4** Matomo en singleton : chargement déplacé dans
+>   `utils/consent.js` (`loadMatomoOnce`, drapeau au niveau module + garde
+>   DOM `script[data-abc-matomo]`) — un remontage de ConsentBanner en
+>   navigation SPA ne réinsère plus matomo.js et ne compte plus de
+>   pageview en double ; `app.js` reste le seul responsable des pageviews
+>   de navigation.
+>
+> Vérifications lot 4 : **suite PHP complète 615 tests / 4488 assertions
+> verts**, **106 tests JS verts** (dont 3 nouveaux `matomo.test.mjs`),
+> build Vite client + SSR OK, Pint OK (17 fichiers), PHPStan périmètre CI
+> complet OK, smoke test local 200 sur /, /carte, /verify, /contributions,
+> /confidentialite.
+>
 > Vérifications lot 3 : **suite PHP complète 597 tests verts** (4364
 > assertions, dont 22 nouveaux tests C8/C9/C10/C11/C13/M47), Pint OK
 > (18 fichiers), PHPStan niveau 5 OK (périmètre `app`/`config`), smoke test

@@ -177,6 +177,88 @@ class GeocodeServiceTest extends TestCase
 
         $this->assertSame(1, $result['fetched']);
         $this->assertSame(0, $result['updated']);
+        $this->assertSame(1, $result['inconnus']);
+        $this->assertSame(0, $result['echecs']);
         $this->assertDatabaseHas('geo_cache', ['code_geographique' => '99999', 'lon' => 0]);
+    }
+
+    public function test_erreur_429_ne_marque_pas_le_code(): void
+    {
+        // C12 : un 429 (rate-limit) ne doit JAMAIS écrire la sentinelle 0/0 —
+        // sinon le code est blacklisté durablement alors que l'API répondrait
+        // au prochain passage.
+        $projet = Projet::create([
+            'id' => 'abc-geo-429',
+            'nom' => 'ABC 429',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::create([
+            'projet_id' => $projet->id,
+            'code_geographique' => '54395',
+            'libelle_geographique' => 'Nancy',
+        ]);
+
+        Http::fake([
+            'geo.api.gouv.fr/*' => Http::response('rate limited', 429),
+        ]);
+
+        $result = app(GeocodeService::class)->enrichGeocoding();
+
+        $this->assertSame(1, $result['echecs']);
+        $this->assertSame(0, $result['inconnus']);
+        $this->assertSame(0, $result['updated']);
+        // Rien n'est écrit : le code sera retenté au prochain passage.
+        $this->assertSame(0, GeoCache::count());
+    }
+
+    public function test_erreur_500_ne_marque_pas_le_code(): void
+    {
+        $projet = Projet::create([
+            'id' => 'abc-geo-500',
+            'nom' => 'ABC 500',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::create([
+            'projet_id' => $projet->id,
+            'code_geographique' => '54395',
+            'libelle_geographique' => 'Nancy',
+        ]);
+
+        Http::fake([
+            'geo.api.gouv.fr/*' => Http::response('erreur serveur', 500),
+        ]);
+
+        $result = app(GeocodeService::class)->enrichGeocoding();
+
+        $this->assertSame(1, $result['echecs']);
+        $this->assertSame(0, GeoCache::count());
+    }
+
+    public function test_commande_geocode_echoue_si_erreurs_transitoires(): void
+    {
+        // C12 : abc:geocode ne doit pas retourner un succès silencieux quand
+        // le géocodage est incomplet.
+        $projet = Projet::create([
+            'id' => 'abc-geo-cmd',
+            'nom' => 'ABC Cmd',
+            'statut' => 'en_cours',
+            'source' => 'data.gouv',
+        ]);
+        Commune::create([
+            'projet_id' => $projet->id,
+            'code_geographique' => '54395',
+            'libelle_geographique' => 'Nancy',
+        ]);
+
+        Http::fake([
+            'geo.api.gouv.fr/*' => Http::response('rate limited', 429),
+        ]);
+
+        $this->artisan('abc:geocode')->assertExitCode(1);
+
+        // Et rien n'a été blacklisté.
+        $this->assertSame(0, GeoCache::count());
     }
 }

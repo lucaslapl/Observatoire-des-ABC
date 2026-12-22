@@ -66,7 +66,7 @@ const s = reactive({
     note: '', lien: '', texte: '', commentaire: '', accepte: false, sending: false,
     message: '', ok: false, contact: false, publiee: false,
     communes: [], perimetre: [], perimetreCharge: false, perimetreEnCours: false, perimetreErreur: '',
-    // Canal anonyme : honeypot, captcha maison, temps de remplissage,
+    // Canal anonyme : honeypot, défi anti-spam à usage unique, temps de remplissage,
     // compréhension du parcours, écran de confirmation (référence + lien
     // de suivi à jeton).
     piege: '', captcha: null, captchaReponse: '', compris: false,
@@ -77,14 +77,15 @@ const s = reactive({
    soumission trop rapide (robot). */
 const tsChargement = Date.now();
 
-/* Captcha maison (somme de deux chiffres, défi signé côté serveur) :
+/* Anti-spam (M1) : question dont la réponse n'est pas déductible de la
+   réponse HTTP — défi stocké côté serveur sous un jeton à usage unique,
    chargé à l'ouverture du modal en mode anonyme. */
 const captchaErreur = ref('');
 const chargerCaptcha = async () => {
     captchaErreur.value = '';
     try {
         const r = await axios.get('/api/contributions-anonymes/challenge', { timeout: 10000 });
-        s.captcha = { a: r.data.a, b: r.data.b, expire: r.data.expire, sig: r.data.sig };
+        s.captcha = { token: r.data.token, question: r.data.question, expire: r.data.expire };
     } catch {
         captchaErreur.value = "L'anti-spam n'a pas pu être chargé : réessayez dans un instant.";
     }
@@ -364,7 +365,7 @@ const envoyer = async () => {
 };
 
 /* Envoi sur le canal anonyme (sans compte) : liste fermée de types,
-   source obligatoire pour tout champ, honeypot et captcha maison, puis
+   source obligatoire pour tout champ, honeypot et défi anti-spam, puis
    écran de confirmation avec référence et lien de suivi à jeton. */
 const envoyerAnonyme = async () => {
     if (!s.compris) {
@@ -389,11 +390,8 @@ const envoyerAnonyme = async () => {
         accepte_licence: true,
         site_web: s.piege,
         _ts: tsChargement,
-        captcha_a: s.captcha.a,
-        captcha_b: s.captcha.b,
-        captcha_expire: s.captcha.expire,
-        captcha_sig: s.captcha.sig,
-        captcha_reponse: Number(s.captchaReponse),
+        captcha_token: s.captcha.token,
+        captcha_reponse: s.captchaReponse.trim(),
     };
     if (s.commentaire.trim()) body.commentaire = s.commentaire.trim().slice(0, 500);
 
@@ -447,8 +445,8 @@ const envoyerAnonyme = async () => {
         body.codes = s.communes.map((c) => c.code);
     }
 
-    if (s.captchaReponse === '') {
-        s.message = `Indiquez le résultat de ${s.captcha.a} + ${s.captcha.b} (anti-spam).`;
+    if (s.captchaReponse.trim() === '') {
+        s.message = 'Indiquez la réponse à la question anti-spam.';
         return;
     }
 
@@ -468,7 +466,7 @@ const envoyerAnonyme = async () => {
         } else {
             s.message = messageErreurApi(err);
         }
-        // Le défi captcha est à usage implicite unique : on le recharge
+        // Le défi anti-spam est à usage unique côté serveur : on le recharge
         // après toute tentative, réussie ou non.
         chargerCaptcha();
     } finally {
@@ -698,9 +696,9 @@ const envoyerAnonyme = async () => {
 
                 <div class="mb-3">
                     <label v-if="s.captcha" class="form-label small mb-1">
-                        Anti-spam : combien font {{ s.captcha.a }} + {{ s.captcha.b }} ? <span class="text-danger">*</span>
+                        Anti-spam : {{ s.captcha.question }} <span class="text-danger">*</span>
                     </label>
-                    <input type="number" class="form-control" inputmode="numeric" placeholder="Votre réponse" v-model="s.captchaReponse" />
+                    <input type="text" class="form-control" placeholder="Votre réponse" v-model="s.captchaReponse" />
                     <div v-if="captchaErreur" class="small text-danger mt-1">
                         {{ captchaErreur }}
                         <button type="button" class="btn btn-sm btn-outline-secondary py-0 ms-1" @click="chargerCaptcha()">Réessayer</button>

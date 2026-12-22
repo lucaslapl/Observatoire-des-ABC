@@ -129,7 +129,10 @@ class CommuneContourServiceTest extends TestCase
 
         $this->assertSame(3, $result['total']);
         $this->assertSame(1, $result['en_cache']);
-        $this->assertSame(2, $result['fetched']);
+        // C12 : « fetched » compte les contours RÉELLEMENT obtenus (21231
+        // seulement) — pas les codes tentés (00000 répond 404, rien n'est
+        // mis en cache et il sera retenté au prochain passage).
+        $this->assertSame(1, $result['fetched']);
         $this->assertSame('Polygon', GeoCache::find('21231')->contour['type']);
         // 00000 inconnu de l'API : non mis en cache, retenté au prochain passage.
         $this->assertNull(GeoCache::find('00000')?->contour);

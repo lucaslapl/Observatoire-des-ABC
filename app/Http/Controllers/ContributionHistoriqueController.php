@@ -150,7 +150,12 @@ class ContributionHistoriqueController extends Controller
             'raisons' => $c->statut === 'refusee'
                 ? ContributionAnonymeService::raisonsPubliques($c->raisons_refus_json)
                 : null,
-            'note_refus' => $c->statut === 'refusee' ? $c->note_admin : null,
+            // M3 (arbitrage) : note_admin reste INTERNE dans la liste
+            // publique, mais le porteur du jeton de suivi — l'auteur de la
+            // proposition — voit la note libre du modérateur sur SA
+            // proposition (page de suivi uniquement, jeton aléatoire de
+            // 48 caractères).
+            'note_refus' => $suivi && $c->statut === 'refusee' ? $c->note_admin : null,
         ];
 
         // « Publiée » : la correction est déjà sur la fiche, la source et

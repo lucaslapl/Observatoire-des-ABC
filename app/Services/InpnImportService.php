@@ -997,6 +997,59 @@ class InpnImportService
     }
 
     /**
+     * Fichiers requis par source (C17) : ceux dont l'absence fait échouer
+     * l'import. Les fichiers optionnels des extractions anciennes (biotop,
+     * desigr, dhff_habitats, code_do_oiseaux) n'en font PAS partie.
+     */
+    private const FICHIERS_REQUIS = [
+        'znieff' => [
+            'ZNIEFF/REF_ZNIEFF.csv',
+            'ZNIEFF/REF_COM.csv',
+            'ZNIEFF/REF_ESPECE.csv',
+        ],
+        'natura' => [
+            'NATURA_BDD_122024/info_sig.csv.csv',
+            'NATURA_BDD_122024/regcode.csv.csv',
+            'NATURA_BDD_122024/habit1.csv.csv',
+            'NATURA_BDD_122024/species.csv.csv',
+            'NATURA_BDD_122024/dhff_especes.csv.csv',
+        ],
+        'aires' => [], // au moins un GPKG dans « Espaces Protégés/ » (voir fichiersManquants)
+    ];
+
+    /**
+     * Prévalidation (C17) : fichiers requis MANQUANTS pour une source, à
+     * vérifier AVANT toute écriture. Permet à la commande de refuser
+     * l'import avant de vider les tables (un fichier secondaire absent ne
+     * laisse plus une source à moitié importée).
+     *
+     * @return array<int, string> chemins manquants (ou le dossier lui-même)
+     */
+    public function fichiersManquants(string $source, ?string $dir = null): array
+    {
+        $dir ??= (string) config('abc.inpn.dir');
+        $sources = $source === 'all' ? ['znieff', 'natura', 'aires'] : [$source];
+
+        if (! is_dir($dir)) {
+            return [$dir.' (dossier INPN introuvable)'];
+        }
+
+        $manquants = [];
+        foreach ($sources as $s) {
+            foreach (self::FICHIERS_REQUIS[$s] ?? [] as $relatif) {
+                if (! is_file($dir.'/'.$relatif)) {
+                    $manquants[] = $dir.'/'.$relatif;
+                }
+            }
+            if ($s === 'aires' && (glob($dir.'/Espaces Protégés/*.gpkg') ?: []) === []) {
+                $manquants[] = $dir.'/Espaces Protégés/*.gpkg (aucun GPKG)';
+            }
+        }
+
+        return $manquants;
+    }
+
+    /**
      * @param  array<string, string>  $rec
      * @return array<string, string>
      */

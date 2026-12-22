@@ -7,6 +7,7 @@ use App\Services\InpnImportService;
 use App\Services\SqlDumpService;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -216,6 +217,70 @@ class InpnImportTest extends TestCase
     }
 
     // ---------------------------------------------------------------- fixtures
+
+    public function test_garde_fou_environnement_refuse_hors_local(): void
+    {
+        // C17 : hors environnement local, l'import est refusé sans --force —
+        // les tables ne sont pas touchées. L'env est restauré en finally :
+        // DatabaseMigrations lance migrate:rollback au tearDown, qui demande
+        // une confirmation interactive si l'env est resté à « production ».
+        $this->app['env'] = 'production';
+
+        try {
+            $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir])
+                ->expectsOutputToContain('réservé à l\'environnement local')
+                ->assertExitCode(1);
+            $this->assertSame(0, DB::table('inpn_znieff')->count());
+
+            // --force outrepasse le garde-fou (choix assumé).
+            $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir, '--force' => true])
+                ->assertExitCode(0);
+            $this->assertSame(3, DB::table('inpn_znieff')->count());
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+    }
+
+    public function test_fichiers_manquants_annulent_avant_toute_ecriture(): void
+    {
+        // Import initial réussi.
+        $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir])->assertExitCode(0);
+        $this->assertSame(3, DB::table('inpn_znieff')->count());
+
+        // C17 : un fichier requis secondaire absent annule l'import AVANT
+        // que les tables soient vidées.
+        unlink($this->dir.'/ZNIEFF/REF_COM.csv');
+
+        $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir])
+            ->expectsOutputToContain('Fichiers INPN manquants')
+            ->assertExitCode(1);
+
+        // Les zones précédemment importées sont toujours là : le delete
+        // n'a pas eu lieu.
+        $this->assertSame(3, DB::table('inpn_znieff')->count());
+    }
+
+    public function test_transaction_annule_la_source_en_cas_d_erreur(): void
+    {
+        $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir])->assertExitCode(0);
+        $this->assertSame(3, DB::table('inpn_znieff')->count());
+
+        // Source corrompue : deux lignes portent le MÊME id_znieff (17
+        // colonnes, comme l'en-tête) → violation de clé primaire à
+        // l'insertion, en cours d'import.
+        $ref = file_get_contents($this->dir.'/ZNIEFF/REF_ZNIEFF.csv');
+        file_put_contents(
+            $this->dir.'/ZNIEFF/REF_ZNIEFF.csv',
+            $ref."100;240009732;;00000544;INSEER24;DOUBLON PK;1;30;85;16.36;CONT;false;19820101000000;;;<p>x</p>;\n",
+        );
+
+        $this->artisan('abc:import-inpn', ['--source' => 'znieff', '--dir' => $this->dir])
+            ->assertExitCode(1);
+
+        // C17 : la transaction a tout annulé — les 3 zones précédentes sont
+        // toujours là (ni table vidée, ni import à moitié écrit).
+        $this->assertSame(3, DB::table('inpn_znieff')->count());
+    }
 
     private function writeZnieff(): void
     {
