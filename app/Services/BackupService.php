@@ -35,6 +35,57 @@ class BackupService
     }
 
     /**
+     * Orchestration complète d'une sauvegarde : dump + copie distante +
+     * rotation. Partagée par abc:backup (CLI) et le contrôleur admin
+     * (déclenchement manuel depuis la page Maintenance) pour que les deux
+     * chemins appliquent la même politique.
+     *
+     * @return array{ok: bool, path: string|null, format: string|null, kept: int|null, upload: 'ok'|'skipped'|'failed'|null, error: string|null}
+     */
+    public function runFullBackup(): array
+    {
+        // Garde-fou production : une sauvegarde sans copie distante n'en est
+        // pas une — on échoue AVANT d'écrire quoi que ce soit.
+        if (trim((string) config('abc.backup_upload_cmd')) === '' && app()->environment('production')) {
+            return [
+                'ok' => false,
+                'path' => null,
+                'format' => null,
+                'kept' => null,
+                'upload' => null,
+                'error' => 'BACKUP_UPLOAD_CMD non configuré : en production, la copie distante est obligatoire. Sauvegarde annulée.',
+            ];
+        }
+
+        $r = $this->backupDb();
+        $upload = $this->upload($r['path']);
+
+        if ($upload['status'] === 'failed') {
+            // Pas de rotation : les sauvegardes précédentes sont conservées.
+            return [
+                'ok' => false,
+                'path' => $r['path'],
+                'format' => $r['format'],
+                'kept' => null,
+                'upload' => 'failed',
+                'error' => 'Copie distante échouée : '.trim($upload['output']),
+            ];
+        }
+
+        // Rotation APRÈS la copie distante, par format.
+        $kept = $this->rotate(dirname($r['path']), $r['format']);
+
+        return [
+            'ok' => true,
+            'path' => $r['path'],
+            'format' => $r['format'],
+            'kept' => $kept,
+            'upload' => $upload['status'],
+            'error' => null,
+        ];
+    }
+
+    /**
      * @return array{path: string, format: string}
      */
     private function backupPostgres(string $dir): array

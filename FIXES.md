@@ -39,6 +39,13 @@
 >   (9 séquences détectées, EXPLAIN valide, export réel inspecté).
 > - **M47** (bonus, même fichier) : la table `doublon_decisions` rejoint les
 >   tables dumpées par `abc:export-deploy` et le fallback de backup.
+> - **Hotfix CI** : `BackupController` (POST /api/admin/backup, page admin
+>   Maintenance) utilisait l'ancien contrat de `backupDb()` (`kept` supprimé).
+>   L'orchestration complète est extraite dans `BackupService::runFullBackup()`
+>   (garde-fou prod + dump + upload + rotation), partagée par `abc:backup` et
+>   le contrôleur — un clic admin ne contourne plus la politique. Contrat JSON
+>   conservé (`path`, `kept`, `format`, + `upload`) : aucun changement front.
+>   3 tests ajoutés ; PHPStan joué sur le périmètre CI complet (app/config/routes).
 >
 > Vérifications lot 3 : **suite PHP complète 597 tests verts** (4364
 > assertions, dont 22 nouveaux tests C8/C9/C10/C11/C13/M47), Pint OK
