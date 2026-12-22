@@ -2,11 +2,25 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// --- M31 : une tâche planifiée ne doit jamais échouer en silence ---
+// Chaque tâche en arrière-plan journalise sa sortie (storage/logs/scheduler.log,
+// au lieu de /dev/null) et déclenche une alerte Log::error sur code de sortie
+// non nul. onFailure EST déclenché pour les tâches runInBackground : c'est
+// schedule:finish qui transmet le code de sortie réel à l'événement.
+// (ssr:watchdog, toutes les minutes, n'est volontairement pas journalisé :
+// ça inonderait le fichier.)
+$echecPlanifie = function (string $commande) {
+    return function () use ($commande) {
+        Log::error("Tâche planifiée « {$commande} » en ÉCHEC (code de sortie non nul) — sortie dans storage/logs/scheduler.log");
+    };
+};
 
 // --- Sauvegarde deux fois par jour (04:00 et 16:00) : la fenêtre de perte
 //     maximale est réduite à ~12h de contributions. Rotation : les 14 plus
@@ -16,7 +30,9 @@ Artisan::command('inspire', function () {
 Schedule::command('abc:backup')->twiceDaily(4, 16)
     ->runInBackground()
     ->withoutOverlapping()
-    ->onOneServer();
+    ->onOneServer()
+    ->appendOutputTo(storage_path('logs/scheduler.log'))
+    ->onFailure($echecPlanifie('abc:backup'));
 
 // --- Watchdog SSR : relance le serveur Node d'Inertia s'il ne répond plus.
 //     (Alternative à Supervisord, adaptée aux hébergements mutualisés.) ---
@@ -27,13 +43,17 @@ Schedule::command('ssr:watchdog')->everyMinute();
 //     proposition, elle, est conservée). ---
 Schedule::command('abc:purger-ip-hash')->dailyAt('05:00')
     ->runInBackground()
-    ->onOneServer();
+    ->onOneServer()
+    ->appendOutputTo(storage_path('logs/scheduler.log'))
+    ->onFailure($echecPlanifie('abc:purger-ip-hash'));
 
 // --- Rappel automatique : propositions anonymes en attente depuis plus
 //     de 7 jours (le contributeur ne peut pas être relancé). ---
 Schedule::command('abc:rappel-contributions-attente')->dailyAt('09:00')
     ->runInBackground()
-    ->onOneServer();
+    ->onOneServer()
+    ->appendOutputTo(storage_path('logs/scheduler.log'))
+    ->onFailure($echecPlanifie('abc:rappel-contributions-attente'));
 
 // --- Collect mensuel (désactivable en prod : COLLECT_AUTOMATIC=false).
 //     Synchronisation par upsert + suppression ciblée : aucun superuser requis. ---
@@ -41,5 +61,7 @@ if (config('abc.collect_automatic')) {
     Schedule::command('abc:collect')->monthlyOn(1, '03:00')
         ->runInBackground()
         ->withoutOverlapping()
-        ->onOneServer();
+        ->onOneServer()
+        ->appendOutputTo(storage_path('logs/scheduler.log'))
+        ->onFailure($echecPlanifie('abc:collect'));
 }

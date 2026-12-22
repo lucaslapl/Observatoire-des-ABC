@@ -107,7 +107,7 @@ compte est supprimé — le travail humain n'est jamais perdu.
 | `abc:export --fmt=csv\|geojson` | Export vers `storage/app/abc/exports`. |
 | `abc:export-deploy` | Export SQL portable sans `geom` (hébergements sans PostGIS). |
 | `abc:verify` | Worklist de vérification (CSV). |
-| `abc:backup` | pg_dump avec rotation (14, `config('abc.backup_retention')`). |
+| `abc:backup` | Dump (pg_dump, fallback SQL) + rotation 14 **par format** (`backup_retention`) ; copie distante via `BACKUP_UPLOAD_CMD` (`{file}`), exigée en prod seulement si `BACKUP_REQUIRE_OFFSITE=true` (défaut false : sauvegarde locale avec avertissement journalisé). Échecs des tâches planifiées journalisés dans `storage/logs/scheduler.log` + alerte `Log::error` (`onFailure`). |
 | `ssr:watchdog [--restart]` | Maintient le serveur SSR Inertia en vie (cron chaque minute). |
 
 ## Invariants critiques (ne jamais casser)

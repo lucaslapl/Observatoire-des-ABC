@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Sauvegarde de la base (port de src/backup.ts).
@@ -44,21 +45,32 @@ class BackupService
      */
     public function runFullBackup(): array
     {
-        // Garde-fou production : une sauvegarde sans copie distante n'en est
-        // pas une — on échoue AVANT d'écrire quoi que ce soit.
-        if (trim((string) config('abc.backup_upload_cmd')) === '' && app()->environment('production')) {
+        // Garde-fou production (C10) : une sauvegarde sans copie distante
+        // n'en est pas une — MAIS seulement si BACKUP_REQUIRE_OFFSITE=true.
+        // Sinon (défaut, aucune cible externe disponible) on préfère une
+        // sauvegarde locale avertie à aucune sauvegarde du tout.
+        if (trim((string) config('abc.backup_upload_cmd')) === ''
+            && app()->environment('production')
+            && (bool) config('abc.backup_require_offsite')) {
             return [
                 'ok' => false,
                 'path' => null,
                 'format' => null,
                 'kept' => null,
                 'upload' => null,
-                'error' => 'BACKUP_UPLOAD_CMD non configuré : en production, la copie distante est obligatoire. Sauvegarde annulée.',
+                'error' => 'BACKUP_UPLOAD_CMD non configuré et BACKUP_REQUIRE_OFFSITE=true : en production, la copie distante est obligatoire. Sauvegarde annulée.',
             ];
         }
 
         $r = $this->backupDb();
         $upload = $this->upload($r['path']);
+
+        if ($upload['status'] === 'skipped') {
+            // Jamais silencieux : une sauvegarde 100 % locale doit être
+            // visible dans les logs (en production elle ne protège pas
+            // contre la perte du disque).
+            Log::warning('Sauvegarde LOCALE uniquement : BACKUP_UPLOAD_CMD vide, aucune copie distante. Configurer BACKUP_UPLOAD_CMD (et BACKUP_REQUIRE_OFFSITE=true pour l\'exiger en production).');
+        }
 
         if ($upload['status'] === 'failed') {
             // Pas de rotation : les sauvegardes précédentes sont conservées.

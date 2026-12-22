@@ -127,6 +127,18 @@ return [
     'backup_upload_cmd' => env('BACKUP_UPLOAD_CMD'),
 
     /**
+     * Exige une copie distante pour qu'une sauvegarde compte (garde-fou C10).
+     * false (défaut) : sans BACKUP_UPLOAD_CMD, la sauvegarde LOCALE tourne
+     * avec un avertissement journalisé — mieux que pas de sauvegarde du tout
+     * lorsqu'aucune cible externe n'existe (elle protège des suppressions
+     * accidentelles et des erreurs de déploiement, pas de la perte du disque).
+     * true : en production, échec explicite AVANT toute écriture tant que
+     * BACKUP_UPLOAD_CMD n'est pas configuré (à activer le jour où une cible
+     * distante existe).
+     */
+    'backup_require_offsite' => (bool) env('BACKUP_REQUIRE_OFFSITE', false),
+
+    /**
      * Binaire pg_dump utilisé par abc:backup. Chemin complet si le cron
      * de l'hébergeur n'a pas /usr/bin dans son PATH (ex. Plesk) :
      * BACKUP_PG_DUMP_BIN=/usr/bin/pg_dump

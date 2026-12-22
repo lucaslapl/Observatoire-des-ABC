@@ -47,6 +47,28 @@
 >   conservé (`path`, `kept`, `format`, + `upload`) : aucun changement front.
 >   3 tests ajoutés ; PHPStan joué sur le périmètre CI complet (app/config/routes).
 >
+> ### Lot 3.1 — politique backup sans cible externe + visibilité scheduler (BACKUP_REQUIRE_OFFSITE, M31)
+>
+> - **BACKUP_REQUIRE_OFFSITE** (env, défaut **false**) : le garde-fou C10 ne
+>   bloque la production que si cette variable est `true`. Sans cible externe
+>   disponible, la sauvegarde **locale** tourne avec un avertissement affiché
+>   **et journalisé** (`Log::warning` dans `runFullBackup`) — mieux que zéro
+>   sauvegarde du tout (elle protège des suppressions accidentelles et erreurs
+>   de déploiement, pas de la perte du disque). À passer à `true` le jour où
+>   `BACKUP_UPLOAD_CMD` est configuré.
+> - **M31** : les tâches planifiées en arrière-plan (`abc:backup`,
+>   `abc:purger-ip-hash`, `abc:rappel-contributions-attente`, `abc:collect`)
+>   journalisent leur sortie dans `storage/logs/scheduler.log` (au lieu de
+>   `/dev/null`) et déclenchent une alerte `Log::error` via `onFailure` sur
+>   code de sortie non nul — `onFailure` fonctionne bien pour
+>   `runInBackground` (c'est `schedule:finish` qui transmet le code réel).
+>   `ssr:watchdog` (toutes les minutes) n'est volontairement pas journalisé.
+>
+> Vérifications lot 3.1 : **suite complète 602 tests / 4382 assertions verts**,
+> PHPStan périmètre CI complet OK, Pint OK, `abc:backup` réel exécuté
+> (avertissement visible dans la sortie ET dans `storage/logs/laravel.log`),
+> nouveau `SchedulerVisibilityTest`.
+>
 > Vérifications lot 3 : **suite PHP complète 597 tests verts** (4364
 > assertions, dont 22 nouveaux tests C8/C9/C10/C11/C13/M47), Pint OK
 > (18 fichiers), PHPStan niveau 5 OK (périmètre `app`/`config`), smoke test

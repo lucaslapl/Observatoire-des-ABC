@@ -29,8 +29,9 @@ class BackupCommand extends Command
             $this->warn('Format SQL de secours : pg_dump indisponible (voir BACKUP_PG_DUMP_BIN). Rotation séparée des vrais dumps.');
         }
         if ($r['upload'] === 'skipped') {
-            // Toléré hors production (dev local) : averti, jamais silencieux.
-            $this->warn('BACKUP_UPLOAD_CMD vide : aucune copie distante (toléré hors production).');
+            // Toléré si BACKUP_REQUIRE_OFFSITE=false (défaut) : averti dans
+            // la sortie ET journalisé (Log::warning dans runFullBackup).
+            $this->warn('BACKUP_UPLOAD_CMD vide : sauvegarde LOCALE uniquement (avertissement journalisé). Configurer BACKUP_UPLOAD_CMD pour une copie distante.');
         } else {
             $this->line('Copie distante OK.');
         }
